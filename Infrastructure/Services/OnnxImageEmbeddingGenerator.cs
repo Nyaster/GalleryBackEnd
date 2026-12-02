@@ -29,6 +29,7 @@ public sealed class OnnxImageEmbeddingGenerator : IImageEmbeddingGenerator, IDis
         _session = new InferenceSession(modelPath, new SessionOptions
         {
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+            IntraOpNumThreads = settings.IntraOpNumThreads,
             ExecutionMode = ExecutionMode.ORT_SEQUENTIAL
         });
         _inputName = _session.InputNames.Single();

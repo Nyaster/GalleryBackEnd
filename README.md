@@ -41,6 +41,10 @@ setup disables ONNX embeddings and marks the refresh cookie non-Secure solely be
 `JwtConfig__RefreshCookieSecure=true` in every deployed environment. To enable embeddings, mount the model at
 `/app/Data/model/model.onnx` and set `Embedding__Enabled=true`.
 
+Embedding inference uses two CPU threads by default. To change the limit, set
+`EMBEDDING_INTRA_OP_NUM_THREADS` in the Compose environment or `Embedding__IntraOpNumThreads`
+when running the API directly. Use a positive integer and recreate the API container or restart the API process.
+
 `ADMIN_LOGIN` and `ADMIN_PASSWORD` create the initial administrator when the database is first started. To enable
 scraping, set `SCRAPER_ENABLED=true`, `SCRAPER_LOGIN`, and `SCRAPER_PASSWORD` in `.env`; these credentials are used only
 to sign in to the configured source site. Restart the API after changing them.
