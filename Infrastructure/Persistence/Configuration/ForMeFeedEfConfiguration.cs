@@ -9,6 +9,7 @@ public sealed class ForMeFeedEfConfiguration : IEntityTypeConfiguration<ForMeFee
     public void Configure(EntityTypeBuilder<ForMeFeed> builder)
     {
         builder.HasKey(feed => feed.Id);
+        builder.Property(feed => feed.IncludeVideos).HasDefaultValue(false);
         builder.Property(feed => feed.Mode).HasMaxLength(16).IsRequired();
         builder.HasOne<AppUser>().WithMany().HasForeignKey(feed => feed.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(feed => feed.Entries).WithOne().HasForeignKey(entry => entry.FeedId)

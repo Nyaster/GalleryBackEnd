@@ -13,9 +13,9 @@ public interface IRankingRepository
     Task<List<RankingSnapshotKey>> GetSnapshotKeysAsync(CancellationToken cancellationToken = default);
     Task<RankingSnapshotMetadata?> GetSnapshotAsync(RankingPeriod period, DateTimeOffset startUtc, CancellationToken cancellationToken = default);
     Task<RankingPage> GetLivePageAsync(DateTimeOffset startUtc, DateTimeOffset endUtc, int page, int pageSize,
-        ImageViewer viewer, IReadOnlyList<AiUsageClassification>? aiUsage, CancellationToken cancellationToken = default);
+        ImageViewer viewer, IReadOnlyList<AiUsageClassification>? aiUsage, CancellationToken cancellationToken = default, bool includeVideos = false);
     Task<RankingPage> GetArchivePageAsync(int snapshotId, int page, int pageSize, ImageViewer viewer,
-        IReadOnlyList<AiUsageClassification>? aiUsage, CancellationToken cancellationToken = default);
+        IReadOnlyList<AiUsageClassification>? aiUsage, CancellationToken cancellationToken = default, bool includeVideos = false);
     Task<bool> TryCreateSnapshotAsync(RankingPeriod period, DateTimeOffset startUtc, DateTimeOffset endUtc,
         DateTimeOffset now, CancellationToken cancellationToken = default);
 }

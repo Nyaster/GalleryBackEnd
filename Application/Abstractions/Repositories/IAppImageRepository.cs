@@ -22,21 +22,21 @@ public interface IAppImageRepository
         CancellationToken cancellationToken = default);
 
     Task<(List<ImageCard> Images, int Total)> GetUploadedByUserAsync(int userId, bool includeHidden, int page,
-        int pageSize, ImageViewer viewer, CancellationToken cancellationToken = default);
+        int pageSize, ImageViewer viewer, CancellationToken cancellationToken = default, bool includeVideos = false);
 
     Task<(List<ImageCard> Images, int Total)> GetLikedByUserAsync(int userId, int page, int pageSize,
         ImageViewer viewer, CancellationToken cancellationToken = default,
-        IReadOnlyList<AiUsageClassification>? aiUsage = null);
+        IReadOnlyList<AiUsageClassification>? aiUsage = null, bool includeVideos = false);
 
     Task<(List<ImageCard> Images, int Total)> GetRecommendationsAsync(int imageId, int page, int pageSize,
         ImageViewer viewer, CancellationToken cancellationToken = default,
-        IReadOnlyList<AiUsageClassification>? aiUsage = null);
+        IReadOnlyList<AiUsageClassification>? aiUsage = null, bool includeVideos = false);
 
     Task<List<ImageCard>> GetPendingAsync(int page, int pageSize, ImageViewer viewer,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, bool includeVideos = false);
 
     Task<List<ImageCard>> GetHiddenAsync(int page, int pageSize, ImageViewer viewer,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, bool includeVideos = false);
 
     Task<List<ImageTag>> GetByNormalizedNamesAsync(IEnumerable<string> normalizedTags,
         CancellationToken cancellationToken = default);
@@ -45,7 +45,7 @@ public interface IAppImageRepository
         CancellationToken cancellationToken = default);
 
     Task<List<ImageTag>> GetTagSuggestionsAsync(string normalizedQuery, int limit, ImageViewer viewer,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, bool includeVideos = false);
 
     Task<(List<AdminTagDto> Tags, int Total)> GetTagsAsync(TagModerationStatus status, int page, int pageSize,
         CancellationToken cancellationToken = default);

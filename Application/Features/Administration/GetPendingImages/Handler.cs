@@ -16,7 +16,7 @@ public sealed class Handler(IRepositoryManager repositories, IUserContext curren
         if (!currentUser.HasPermission(AccessPermission.ImagesReviewQueue))
             throw new AppForbiddenException("Image review queue permission is required.");
         var images = await repositories.AppImage.GetPendingAsync(request.Page, request.PageSize,
-            ImageAuthorization.GetViewer(currentUser, includeReviewTags: true), cancellationToken);
+            ImageAuthorization.GetViewer(currentUser, includeReviewTags: true), cancellationToken, request.IncludeVideos);
         return images.Select(image => ImageDtoMapper.ToModerationDto(image, currentUser)).ToList();
     }
 }

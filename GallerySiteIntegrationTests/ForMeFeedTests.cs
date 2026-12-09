@@ -29,6 +29,41 @@ public sealed class ForMeFeedTests(PostgresFixture database) : IClassFixture<Pos
         Converters = { new JsonStringEnumConverter() }
     };
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MixedFeed_ContinuationUsesOriginalSelection(bool includeVideos)
+    {
+        var seed = await SeedAsync();
+        await using var context = database.CreateContext();
+        var videoId = seed.Images[3].Id;
+        await context.Images.Where(image => image.Id == videoId).ExecuteUpdateAsync(update => update
+            .SetProperty(image => image.MediaType, MediaType.Video)
+            .SetProperty(image => image.ContentType, "video/webm")
+            .SetProperty(image => image.PosterKey, "feed/poster.jpg"));
+
+        await using var app = new ApiFactory(database, seed.Clock);
+        using var client = app.Client();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", seed.Token);
+        var path = includeVideos ? "/api/images/for-me?pageSize=1&includeVideos=true" : "/api/images/for-me?pageSize=1";
+        var first = (await client.GetFromJsonAsync<ForMeFeedDto>(path, JsonOptions))!;
+        Assert.Equal(includeVideos ? 4 : 3, first.Total);
+        Assert.NotNull(first.NextCursor);
+        var continuation = "/api/images/for-me?cursor=" + Uri.EscapeDataString(first.NextCursor);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(continuation + "&includeVideos=false")).StatusCode);
+        var items = first.Images.ToList();
+        var page = first;
+        while (page.NextCursor is { } cursor)
+        {
+            page = (await client.GetFromJsonAsync<ForMeFeedDto>(
+                "/api/images/for-me?cursor=" + Uri.EscapeDataString(cursor), JsonOptions))!;
+            items.AddRange(page.Images);
+            Assert.InRange(items.Count, 1, first.Total);
+        }
+        Assert.Equal(first.Total, items.Select(image => image.Id).Distinct().Count());
+        Assert.Equal(includeVideos, items.Any(image => image.Id == videoId && image.MediaType == MediaType.Video));
+    }
+
     [Fact]
     public async Task Create_MixedInterests_InterleavesNeighborsWithoutReturningLikesOrIneligibleImages()
     {

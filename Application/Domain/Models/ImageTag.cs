@@ -2,6 +2,8 @@ namespace Entities.Models;
 
 public sealed class ImageTag
 {
+    public const int MaximumNameLength = 64;
+
     public int Id { get; set; }
     public required string Name { get; set; }
     public required string NormalizedName { get; set; }

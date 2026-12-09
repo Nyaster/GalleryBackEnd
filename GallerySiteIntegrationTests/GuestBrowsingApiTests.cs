@@ -158,7 +158,8 @@ public sealed partial class GuestBrowsingApiTests(PostgresFixture database) : IC
         await using var context = database.CreateContext();
         var adminSession = await database.Authentication(context, seed.Clock).RegisterAsync(
             new("visibilityadmin" + Guid.NewGuid().ToString("N"), "integration-password"));
-        context.AccountRoles.Add(new AccountRole { UserId = adminSession.Response.User.Id, RoleId = AccessRole.AdminId });
+        context.AccountRoles.Add(
+            new AccountRole { UserId = adminSession.Response.User.Id, RoleId = AccessRole.AdminId });
         var first = await context.Images.Include(image => image.Tags)
             .SingleAsync(image => image.Id == seed.EligibleIds[0]);
         var extra = new ImageTag
@@ -293,7 +294,7 @@ public sealed partial class GuestBrowsingApiTests(PostgresFixture database) : IC
     }
 
     [Fact]
-    public async Task GuestTagSuggestions_Popularity_OnlyCountsEligibleImages()
+    public async Task GuestTagSuggestions_MatchGalleryMediaSelectionAndRankByEligibleUsage()
     {
         var seed = await SeedAsync();
         await using var context = database.CreateContext();
@@ -314,13 +315,29 @@ public sealed partial class GuestBrowsingApiTests(PostgresFixture database) : IC
             if (seed.EligibleIds.Contains(image.Id)) image.Tags.Add(guestPopular);
         }
 
+        var clip = images.Single(image => image.Id == seed.EligibleIds[1]);
+        clip.MediaType = MediaType.Video;
+        clip.PosterKey = "clip-poster.jpg";
+        clip.ContentType = "video/mp4";
+        clip.Tags.Add(new ImageTag
+        {
+            Name = "rank-clip", NormalizedName = "rank-clip", ModerationStatus = TagModerationStatus.Approved,
+            CreatedAtUtc = seed.Clock.GetUtcNow()
+        });
+
         await context.SaveChangesAsync();
         await using var app = new ApiFactory(database, seed.Clock);
         using var client = app.Client();
 
-        var tags = await ReadAsync<List<TagsDto>>(client, "/api/tags/suggestions?query=rank");
+        var stillTags = await ReadAsync<List<TagsDto>>(client, "/api/tags/suggestions?query=rank");
+        Assert.Equal(new[] { "rank-a", "rank-z" }, stillTags.Select(tag => tag.Name));
+        var stillMatches = await ReadAsync<PageableImagesDto>(client, "/api/images?tags=rank-clip");
+        Assert.Empty(stillMatches.Images);
 
-        Assert.Equal(new[] { "rank-z", "rank-a" }, tags.Select(tag => tag.Name));
+        var mixedTags = await ReadAsync<List<TagsDto>>(client, "/api/tags/suggestions?query=rank&includeVideos=true");
+        Assert.Equal(new[] { "rank-z", "rank-a", "rank-clip" }, mixedTags.Select(tag => tag.Name));
+        var mixedMatches = await ReadAsync<PageableImagesDto>(client, "/api/images?tags=rank-clip&includeVideos=true");
+        Assert.Equal(clip.Id, Assert.Single(mixedMatches.Images).Id);
     }
 
     private static async Task<T> ReadAsync<T>(HttpClient client, string path)

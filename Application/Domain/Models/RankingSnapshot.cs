@@ -23,5 +23,6 @@ public sealed class RankingSnapshotEntry
     public RankingSnapshot? Snapshot { get; set; }
     public int ImageId { get; set; }
     public int Rank { get; set; }
+    public int? ImageOnlyRank { get; set; }
     public int LikeDelta { get; set; }
 }

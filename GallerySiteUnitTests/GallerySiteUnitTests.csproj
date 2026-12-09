@@ -22,6 +22,8 @@
 
     <ItemGroup>
         <Using Include="Xunit"/>
+        <None Include="../GallerySiteIntegrationTests/Fixtures/Video/*" Exclude="../GallerySiteIntegrationTests/Fixtures/Video/*.sh"
+              Link="Fixtures/Video/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 
     <ItemGroup>

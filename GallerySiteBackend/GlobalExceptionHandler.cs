@@ -16,6 +16,9 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
         var status = error switch
         {
             Base400BadRequestException => StatusCodes.Status400BadRequest,
+            VideoUploadTooLargeException => StatusCodes.Status413PayloadTooLarge,
+            UnsupportedVideoFormatException => StatusCodes.Status415UnsupportedMediaType,
+            Microsoft.AspNetCore.Http.BadHttpRequestException requestError => requestError.StatusCode,
             Base401UnauthorizedException => StatusCodes.Status401Unauthorized,
             AppForbiddenException => StatusCodes.Status403Forbidden,
             Base404ReturnException => StatusCodes.Status404NotFound,

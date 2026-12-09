@@ -5,6 +5,8 @@ namespace Entities.Models;
 public abstract class AppImage
 {
     public int Id { get; set; }
+    public MediaType MediaType { get; set; }
+    public string? PosterKey { get; set; }
     public ImageSource Source { get; set; }
     public int? ExternalMediaId { get; set; }
     public int? UploadedById { get; set; }
@@ -28,6 +30,8 @@ public abstract class AppImage
     public string? EmbeddingError { get; set; }
     public DateTimeOffset? EmbeddingLeaseExpiresAtUtc { get; set; }
 }
+
+public enum MediaType { Image, Video }
 
 public enum ImageSource
 {

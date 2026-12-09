@@ -15,6 +15,7 @@
     </ItemGroup>
     <ItemGroup>
         <Using Include="Xunit"/>
+        <None Update="Fixtures/Video/*.mp4;Fixtures/Video/*.webm" CopyToOutputDirectory="PreserveNewest"/>
         <ProjectReference Include="../GallerySiteBackend/GallerySiteBackend.csproj"/>
     </ItemGroup>
 </Project>

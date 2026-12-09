@@ -29,7 +29,7 @@ public static class ServiceExtensions
         {
             if (origins.Length == 0) return;
             policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()
-                .WithExposedHeaders("X-Request-ID");
+                .WithExposedHeaders("X-Request-ID", "Accept-Ranges", "Content-Range");
         }));
     }
 

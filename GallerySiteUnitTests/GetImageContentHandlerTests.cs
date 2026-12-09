@@ -147,7 +147,11 @@ public sealed class GetImageContentHandlerTests
     {
         var image = Image("image/jpeg", uploadedById: 7);
         var storage = new Mock<IImageStorage>(MockBehavior.Strict);
-        var handler = new Handler(Repositories(image).Object, storage.Object, Mock.Of<IImageProcessor>(),
+        var repositories = Repositories(image);
+        Mock.Get(repositories.Object.AppImage)
+            .Setup(repository => repository.GetReviewMetadataByIdAsync(image.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ImageReadTestData.Metadata(image));
+        var handler = new Handler(repositories.Object, storage.Object, Mock.Of<IImageProcessor>(),
             Mock.Of<IImageDerivativeCache>(), new TestUser(8, AccessPermission.ImagesReviewQueue));
 
         await Assert.ThrowsAsync<AppForbiddenException>(() =>

@@ -2,7 +2,7 @@ using Entities.Models;
 
 namespace Contracts;
 
-public sealed record ForMeFilters(int[] AiUsage, string[] ExcludedTags);
+public sealed record ForMeFilters(int[] AiUsage, string[] ExcludedTags, bool IncludeVideos = false);
 
 public sealed record ForMeFeedPage(ForMeFeed Feed, IReadOnlyList<ImageCard> Images, int LastRank, bool HasMore);
 

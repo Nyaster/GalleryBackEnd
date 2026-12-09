@@ -41,6 +41,7 @@ services:
       Embedding__IntraOpNumThreads: ${EMBEDDING_INTRA_OP_NUM_THREADS:-2}
       Embedding__ModelPath: /app/model/model.onnx
       Authenticator__KeyRingPath: /app/auth-keys
+      VideoUpload__Enabled: ${VIDEO_UPLOAD_ENABLED:-false}
       ImageStorage__RootPath: /app/Data/images
       ImageStorage__PreviewMemoryCacheMegabytes: ${PREVIEW_MEMORY_CACHE_MEGABYTES:-128}
       GuestBrowsing__RequestsPerMinute: ${GUEST_BROWSING_REQUESTS_PER_MINUTE:-300}

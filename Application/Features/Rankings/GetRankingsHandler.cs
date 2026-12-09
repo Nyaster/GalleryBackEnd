@@ -21,7 +21,7 @@ public sealed class GetRankingsHandler(IRepositoryManager repositories, IUserCon
         if (request.PeriodStartUtc is null)
         {
             var live = await repositories.Rankings.GetLivePageAsync(current.StartUtc, current.EndUtc,
-                page, pageSize, viewer, request.AiUsage, cancellationToken);
+                page, pageSize, viewer, request.AiUsage, cancellationToken, request.IncludeVideos);
             return Response(request.Period, current.StartUtc, current.EndUtc, false, page, pageSize, live);
         }
         var start = request.PeriodStartUtc.Value.ToUniversalTime();
@@ -30,7 +30,7 @@ public sealed class GetRankingsHandler(IRepositoryManager repositories, IUserCon
         var snapshot = await repositories.Rankings.GetSnapshotAsync(request.Period, start, cancellationToken)
             ?? throw new Base404ReturnException("Ranking archive not found.");
         var archive = await repositories.Rankings.GetArchivePageAsync(snapshot.Id, page, pageSize, viewer,
-            request.AiUsage, cancellationToken);
+            request.AiUsage, cancellationToken, request.IncludeVideos);
         return Response(request.Period, snapshot.PeriodStartUtc, snapshot.PeriodEndUtc, true, page, pageSize, archive);
     }
 

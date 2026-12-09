@@ -12,6 +12,34 @@ namespace GallerySiteIntegrationTests;
 
 public sealed class RankingRepositoryTests(PostgresFixture database) : IClassFixture<PostgresFixture>
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MixedRanking_UsesSelectedPopulationForRankAndPagination(bool includeVideos)
+    {
+        var seed = await SeedAsync();
+        await using var context = database.CreateContext();
+        await context.Images.Where(image => image.Id == seed.WinnerId).ExecuteUpdateAsync(update => update
+            .SetProperty(image => image.MediaType, MediaType.Video)
+            .SetProperty(image => image.ContentType, "video/mp4")
+            .SetProperty(image => image.PosterKey, "rank/poster.jpg"));
+        var repository = new RankingRepository(context);
+        var end = seed.Start.AddDays(1);
+        await repository.TryCreateSnapshotAsync(RankingPeriod.Daily, seed.Start, end, end);
+        var snapshot = await repository.GetSnapshotAsync(RankingPeriod.Daily, seed.Start);
+        foreach (var page in new[]
+                 {
+                     await repository.GetLivePageAsync(seed.Start, end, 2, 1, default, null, includeVideos: includeVideos),
+                     await repository.GetArchivePageAsync(snapshot!.Id, 2, 1, default, null, includeVideos: includeVideos)
+                 })
+        {
+            Assert.Equal(includeVideos ? 44 : 43, page.Total);
+            var entry = Assert.Single(page.Entries);
+            Assert.Equal(2, entry.Rank);
+            Assert.Equal(includeVideos ? seed.HighTieId : seed.LowTieId, entry.Image.Id);
+        }
+    }
+
     [Fact]
     public async Task LiveRankings_TiesFiltersAndPaging_PreserveGlobalRanksWithoutLoadingOtherCards()
     {

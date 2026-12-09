@@ -10,7 +10,8 @@ public sealed record SearchImageDto(
     int PageSize = 20,
     IReadOnlyList<AiUsageClassification>? AiUsage = null,
     string? RandomSeed = null,
-    IReadOnlyList<string>? ExcludedTags = null);
+    IReadOnlyList<string>? ExcludedTags = null,
+    bool IncludeVideos = false);
 
 public enum ImageKind { All, Official, Fan }
 public enum ImageSort { Newest, Oldest, MediaId, Random }

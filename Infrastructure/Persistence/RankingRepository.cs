@@ -18,11 +18,11 @@ public sealed class RankingRepository(RepositoryContext context) : IRankingRepos
             GROUP BY "ImageId"
             HAVING SUM(CASE WHEN "Type" = 'Like' THEN 1 ELSE -1 END) > 0
         ), ranked AS (
-            SELECT image."Id" AS "ImageId", scores."LikeDelta", image."AiUsage",
+            SELECT image."Id" AS "ImageId", scores."LikeDelta", image."AiUsage", image."MediaType",
                 ROW_NUMBER() OVER (ORDER BY scores."LikeDelta" DESC, image."UploadedAtUtc" DESC, image."Id" DESC)::integer AS "Rank"
             FROM scores JOIN "Images" AS image ON image."Id" = scores."ImageId"
             WHERE image."DeletedAtUtc" IS NULL AND image."Visibility" = 'Gallery'
-                AND image."ModerationStatus" = 'Approved'
+                AND image."ModerationStatus" = 'Approved' AND (@includeVideos OR image."MediaType" = 'Image')
         )
         """;
 
@@ -43,25 +43,26 @@ public sealed class RankingRepository(RepositoryContext context) : IRankingRepos
             .SingleOrDefaultAsync(cancellationToken);
 
     public Task<RankingPage> GetLivePageAsync(DateTimeOffset startUtc, DateTimeOffset endUtc, int page, int pageSize,
-        ImageViewer viewer, IReadOnlyList<AiUsageClassification>? aiUsage, CancellationToken cancellationToken = default)
+        ImageViewer viewer, IReadOnlyList<AiUsageClassification>? aiUsage, CancellationToken cancellationToken = default, bool includeVideos = false)
     {
         var visibleImages = context.Images.AsNoTracking().ApplyViewerVisibility(context, viewer.UserId);
         var rows = context.Database.SqlQueryRaw<RankingRow>(
             RankedImagesCte + "\n" + """SELECT "ImageId", "LikeDelta", "AiUsage", "Rank" FROM ranked""",
-            new NpgsqlParameter("startUtc", startUtc), new NpgsqlParameter("endUtc", endUtc))
+            new NpgsqlParameter("startUtc", startUtc), new NpgsqlParameter("endUtc", endUtc),
+            new NpgsqlParameter("includeVideos", includeVideos))
             .Where(row => visibleImages.Any(image => image.Id == row.ImageId));
         return ReadPageAsync(rows, page, pageSize, viewer, aiUsage, cancellationToken);
     }
 
     public Task<RankingPage> GetArchivePageAsync(int snapshotId, int page, int pageSize, ImageViewer viewer,
-        IReadOnlyList<AiUsageClassification>? aiUsage, CancellationToken cancellationToken = default)
+        IReadOnlyList<AiUsageClassification>? aiUsage, CancellationToken cancellationToken = default, bool includeVideos = false)
         => ReadPageAsync(context.RankingSnapshotEntries.AsNoTracking().Where(entry => entry.SnapshotId == snapshotId)
-            .Join(context.Images.AsNoTracking().Where(image => image.DeletedAtUtc == null &&
+            .Join(context.Images.AsNoTracking().Where(image => (includeVideos || image.MediaType == MediaType.Image) && image.DeletedAtUtc == null &&
                 image.Visibility == ImageVisibility.Gallery && image.ModerationStatus == ModerationStatus.Approved)
                 .ApplyViewerVisibility(context, viewer.UserId),
                 entry => entry.ImageId, image => image.Id, (entry, image) => new RankingRow
                 {
-                    ImageId = image.Id, LikeDelta = entry.LikeDelta, Rank = entry.Rank, AiUsage = image.AiUsage.ToString()
+                    ImageId = image.Id, LikeDelta = entry.LikeDelta, Rank = includeVideos ? entry.Rank : entry.ImageOnlyRank ?? entry.Rank, AiUsage = image.AiUsage.ToString()
                 }), page, pageSize, viewer, aiUsage, cancellationToken);
 
     private async Task<RankingPage> ReadPageAsync(IQueryable<RankingRow> query, int page, int pageSize,
@@ -107,10 +108,12 @@ public sealed class RankingRepository(RepositoryContext context) : IRankingRepos
         }
         await context.Database.ExecuteSqlRawAsync(RankedImagesCte + """
 
-            INSERT INTO "RankingSnapshotEntries" ("SnapshotId", "ImageId", "Rank", "LikeDelta")
-            SELECT @snapshotId, "ImageId", "Rank", "LikeDelta" FROM ranked
+            INSERT INTO "RankingSnapshotEntries" ("SnapshotId", "ImageId", "Rank", "LikeDelta", "ImageOnlyRank")
+            SELECT @snapshotId, "ImageId", "Rank", "LikeDelta",
+                   CASE WHEN "MediaType" = 'Image' THEN ROW_NUMBER() OVER (PARTITION BY "MediaType" ORDER BY "Rank")::integer END
+            FROM ranked
             """, new object[] { new NpgsqlParameter("startUtc", startUtc), new NpgsqlParameter("endUtc", endUtc),
-                new NpgsqlParameter("snapshotId", ids[0]) }, cancellationToken);
+                new NpgsqlParameter("includeVideos", true), new NpgsqlParameter("snapshotId", ids[0]) }, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }

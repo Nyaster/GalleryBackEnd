@@ -20,20 +20,22 @@ public sealed class ImageController(IMediator mediator) : ControllerBase
     [ProducesResponseType<ForMeFeedDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ForMeFeedDto>> ForMe([FromQuery] int pageSize = 20,
         [FromQuery] List<string>? aiUsage = null, [FromQuery] List<string>? excludedTags = null,
-        [FromQuery] string? cursor = null, CancellationToken cancellationToken = default)
+        [FromQuery] string? cursor = null, CancellationToken cancellationToken = default,
+        [FromQuery] bool includeVideos = false)
     {
         Response.Headers.CacheControl = "private, no-store";
         Response.Headers.Vary = "Authorization";
         if (Request.Query.ContainsKey("cursor"))
         {
             if (string.IsNullOrWhiteSpace(cursor) || Request.Query.ContainsKey("pageSize") ||
-                Request.Query.ContainsKey("aiUsage") || Request.Query.ContainsKey("excludedTags"))
+                Request.Query.ContainsKey("aiUsage") || Request.Query.ContainsKey("excludedTags") ||
+                Request.Query.ContainsKey("includeVideos"))
                 throw new Entities.Exceptions.Base400BadRequestException(
                     "A continuation requires only a nonempty cursor; filters and pageSize cannot change.");
         }
 
         return Ok(await mediator.Send(new Application.Features.Images.GetForMe.Command(pageSize,
-            AiUsageFilterParser.Parse(aiUsage), excludedTags, cursor), cancellationToken));
+            AiUsageFilterParser.Parse(aiUsage), excludedTags, cursor, includeVideos), cancellationToken));
     }
 
     [HttpPost]
@@ -82,10 +84,12 @@ public sealed class ImageController(IMediator mediator) : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting("guest-read")]
     [HttpGet("{id:int}/content")]
+    [HttpHead("{id:int}/content")]
     public Task<IActionResult> GetContent(int id, [FromQuery] string format = "original",
         CancellationToken cancellationToken = default) => ReadContent(id, format, false, cancellationToken);
 
     [HttpGet("/api/admin/images/{id:int}/content")]
+    [HttpHead("/api/admin/images/{id:int}/content")]
     [Authorize(Policy = "images.readReviewContent")]
     public Task<IActionResult> GetModerationContent(int id, [FromQuery] string format = "original",
         CancellationToken cancellationToken = default) => ReadContent(id, format, true, cancellationToken);
@@ -105,7 +109,8 @@ public sealed class ImageController(IMediator mediator) : ControllerBase
 
         var content = await mediator.Send(new Command(id, contentFormat.Value, forModeration), cancellationToken);
         Response.Headers.CacheControl = "private, no-store";
-        return File(content.Stream, content.ContentType);
+        Response.Headers.Vary = "Authorization";
+        return File(content.Stream, content.ContentType, enableRangeProcessing: content.EnableRanges);
     }
 
     [AllowAnonymous]
@@ -117,10 +122,11 @@ public sealed class ImageController(IMediator mediator) : ControllerBase
         [FromQuery] List<string>? aiUsage = null,
         [FromQuery] string? randomSeed = null,
         [FromQuery] List<string>? excludedTags = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeVideos = false)
         => Ok(await mediator.Send(new Application.Features.Images.GetImageBySearch.Command(
                 new SearchImageDto(tags, kind, sort, page, pageSize, AiUsageFilterParser.Parse(aiUsage), randomSeed,
-                    excludedTags)),
+                    excludedTags, includeVideos)),
             cancellationToken));
 
     [AllowAnonymous]
@@ -129,9 +135,10 @@ public sealed class ImageController(IMediator mediator) : ControllerBase
     public async Task<ActionResult<PageableRecommendationsDto>> Recommendations(int id, [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] List<string>? aiUsage = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeVideos = false)
         => Ok(await mediator.Send(new Application.Features.Images.GetImageRecommendation.Command(
-            id, page, pageSize, AiUsageFilterParser.Parse(aiUsage)), cancellationToken));
+            id, page, pageSize, AiUsageFilterParser.Parse(aiUsage), includeVideos), cancellationToken));
 
     [HttpPut("{id:int}/tags")]
     [ProducesResponseType<ImageTagChangeDto>(StatusCodes.Status200OK)]

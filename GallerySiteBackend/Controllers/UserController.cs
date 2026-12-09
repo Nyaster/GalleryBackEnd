@@ -21,15 +21,17 @@ public sealed class UserController(IMediator mediator) : ControllerBase
     [HttpGet("images")]
     public async Task<ActionResult<PageableImagesDto>> Images([FromQuery] bool includeHidden = false,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
-        => Ok(await mediator.Send(new Application.Features.Images.GetMyImages.Command(includeHidden, page, pageSize),
+        [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default,
+        [FromQuery] bool includeVideos = false)
+        => Ok(await mediator.Send(new Application.Features.Images.GetMyImages.Command(includeHidden, page, pageSize, includeVideos),
             cancellationToken));
 
     [HttpGet("liked-images")]
     public async Task<ActionResult<PageableLikedImagesDto>> LikedImages([FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] List<string>? aiUsage = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeVideos = false)
         => Ok(await mediator.Send(new Application.Features.Images.GetLikedImages.Command(
-            page, pageSize, AiUsageFilterParser.Parse(aiUsage)), cancellationToken));
+            page, pageSize, AiUsageFilterParser.Parse(aiUsage), includeVideos), cancellationToken));
 }

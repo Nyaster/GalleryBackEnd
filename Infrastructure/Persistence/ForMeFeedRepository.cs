@@ -71,12 +71,13 @@ public sealed class ForMeFeedRepository(RepositoryContext context, TimeProvider 
                             filters.ExcludedTags.Contains(tag.NormalizedName))
                         .Select(tag => tag.NormalizedName).ToArrayAsync(cancellationToken);
                     telemetry.ResolvedExcludedTagCount = approvedNames.Length;
-                    generationFilters = new ForMeFilters(filters.AiUsage, approvedNames);
+                    generationFilters = filters with { ExcludedTags = approvedNames };
                 }
                 List<Pgvector.Vector> seeds;
                 using (telemetry.Measure("SeedLoad"))
                 {
                     var seedImages = context.Images.AsNoTracking()
+                        .Where(image => filters.IncludeVideos || image.MediaType == MediaType.Image)
                         .Where(image => image.Embedding != null && image.DeletedAtUtc == null &&
                             image.Visibility == ImageVisibility.Gallery && image.ModerationStatus == ModerationStatus.Approved)
                         .ApplyViewerVisibility(context, userId);
@@ -178,7 +179,7 @@ public sealed class ForMeFeedRepository(RepositoryContext context, TimeProvider 
             var feed = new ForMeFeed
             {
                 Id = feedId, UserId = userId, Mode = mode, PageSize = Math.Clamp(pageSize, 1, 50),
-                AiUsage = filters.AiUsage, ExcludedTags = filters.ExcludedTags,
+                IncludeVideos = filters.IncludeVideos, AiUsage = filters.AiUsage, ExcludedTags = filters.ExcludedTags,
                 CreatedAtUtc = now, ExpiresAtUtc = now.AddHours(1), Total = storedIds.Length,
                 Entries = storedIds.Select((id, index) => new ForMeFeedEntry
                     { FeedId = feedId, Rank = index + 1, ImageId = id }).ToList()
@@ -210,7 +211,7 @@ public sealed class ForMeFeedRepository(RepositoryContext context, TimeProvider 
                 throw new Base409ConflictException("Recommendation feed expired. Restart without a cursor.");
             snapshotLoad.Dispose();
             using var pageSelection = telemetry.Measure("PageSelection");
-            var eligible = Eligible(feed.UserId, new ForMeFilters(feed.AiUsage, feed.ExcludedTags));
+            var eligible = Eligible(feed.UserId, new ForMeFilters(feed.AiUsage, feed.ExcludedTags, feed.IncludeVideos));
             var rows = await context.ForMeFeedEntries.AsNoTracking()
                 .Where(entry => entry.FeedId == feedId && entry.Rank > afterRank)
                 .Join(eligible, entry => entry.ImageId, image => image.Id,
@@ -277,7 +278,8 @@ public sealed class ForMeFeedRepository(RepositoryContext context, TimeProvider 
 
     private IQueryable<AppImage> Eligible(int userId, ForMeFilters filters)
     {
-        var query = context.Images.AsNoTracking().Where(image => image.DeletedAtUtc == null &&
+        var query = context.Images.AsNoTracking().Where(image => (filters.IncludeVideos || image.MediaType == MediaType.Image) &&
+            image.DeletedAtUtc == null &&
             image.Visibility == ImageVisibility.Gallery && image.ModerationStatus == ModerationStatus.Approved &&
             !image.Likes.Any(like => like.UserId == userId))
             .ApplyViewerVisibility(context, userId);

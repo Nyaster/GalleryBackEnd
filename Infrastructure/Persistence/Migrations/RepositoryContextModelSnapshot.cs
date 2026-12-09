@@ -199,9 +199,19 @@ namespace Repository.Migrations
                     b.Property<int>("Height")
                         .HasColumnType("integer");
 
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Image");
+
                     b.Property<string>("ModerationStatus")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("PosterKey")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
 
                     b.Property<string>("Source")
                         .IsRequired()
@@ -252,7 +262,10 @@ namespace Repository.Migrations
 
                     b.HasIndex("AiUsage", "ModerationStatus", "Visibility", "UploadedAtUtc");
 
-                    b.ToTable("Images");
+                    b.ToTable("Images", t =>
+                        {
+                            t.HasCheckConstraint("CK_Images_VideoAssets", " \"MediaType\" = 'Image' OR (\"MediaType\" = 'Video' AND \"PosterKey\" IS NOT NULL AND \"ContentType\" IN ('video/mp4', 'video/webm')) ");
+                        });
 
                     b.HasDiscriminator<string>("image_type").HasValue("AppImage");
 
@@ -499,6 +512,11 @@ namespace Repository.Migrations
 
                     b.Property<DateTimeOffset>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IncludeVideos")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Mode")
                         .IsRequired()
@@ -750,6 +768,9 @@ namespace Repository.Migrations
                     b.Property<int>("ImageId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ImageOnlyRank")
+                        .HasColumnType("integer");
+
                     b.Property<int>("LikeDelta")
                         .HasColumnType("integer");
 
@@ -938,12 +959,22 @@ namespace Repository.Migrations
                 {
                     b.HasBaseType("Entities.Models.AppImage");
 
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Images_VideoAssets", " \"MediaType\" = 'Image' OR (\"MediaType\" = 'Video' AND \"PosterKey\" IS NOT NULL AND \"ContentType\" IN ('video/mp4', 'video/webm')) ");
+                        });
+
                     b.HasDiscriminator().HasValue("scraped");
                 });
 
             modelBuilder.Entity("Entities.Models.UserMadeImage", b =>
                 {
                     b.HasBaseType("Entities.Models.AppImage");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Images_VideoAssets", " \"MediaType\" = 'Image' OR (\"MediaType\" = 'Video' AND \"PosterKey\" IS NOT NULL AND \"ContentType\" IN ('video/mp4', 'video/webm')) ");
+                        });
 
                     b.HasDiscriminator().HasValue("user");
                 });

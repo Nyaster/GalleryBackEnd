@@ -36,7 +36,7 @@ public sealed class GetDiscoveryHandler(IRepositoryManager repositories, IUserCo
         var page = Math.Max(request.Page, 1);
         var pageSize = Math.Clamp(request.PageSize, 1, 50);
         var result = await repositories.Discovery.GetCollectionAsync(collection, startUtc, endUtc,
-            currentUser.UserId, page, pageSize, request.AiUsage, cancellationToken);
+            currentUser.UserId, page, pageSize, request.AiUsage, cancellationToken, request.IncludeVideos);
 
         return new PageableDiscoveryDto(request.Collection, "Daily", date, timeZone.Id, startUtc, endUtc,
             now.UtcDateTime, result.GalleryTotal, page, pageSize, result.Total, result.Entries);

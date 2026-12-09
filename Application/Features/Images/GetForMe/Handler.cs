@@ -47,7 +47,8 @@ public sealed class Handler(IForMeFeedRepository feeds, IForMeFeedCursorProtecto
                 var filters = new ForMeFilters(
                     request.AiUsage?.Select(value => (int)value).Distinct().Order().ToArray() ?? [],
                     request.ExcludedTags?.Where(tag => !string.IsNullOrWhiteSpace(tag))
-                        .Select(tag => tag.Trim().ToLowerInvariant()).Distinct().Take(20).Order().ToArray() ?? []);
+                        .Select(tag => tag.Trim().ToLowerInvariant()).Distinct().Take(20).Order().ToArray() ?? [],
+                    request.IncludeVideos);
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10), clock);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
                 try

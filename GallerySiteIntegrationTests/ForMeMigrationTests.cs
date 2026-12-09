@@ -154,8 +154,14 @@ public sealed class ForMeMigrationTests(PostgresFixture fixture) : IClassFixture
                                                                   INSERT INTO "AppUsers" ("Login", "NormalizedLogin", "PasswordHash", "CreatedAtUtc", "roles")
                                                                   VALUES ({login}, {login.ToUpperInvariant()}, '', {DateTimeOffset.UtcNow}, {new[] { (int)AppUserRole.User }})
                                                                   """, cancellationToken);
-                probe.Images.Add(Image(login));
-                await probe.SaveChangesAsync(cancellationToken);
+                // Exercise the image writer from the schema version being migrated.
+                await probe.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO "Images" ("image_type", "StorageKey", "ContentType", "Width", "Height", "Source",
+                        "Visibility", "ModerationStatus", "AiUsage", "UploadedAtUtc", "EmbeddingStatus",
+                        "EmbeddingAttempts", "Embedding")
+                    VALUES ('user', {login}, 'image/jpeg', 1, 1, 'UserUpload', 'Gallery', 'Approved', 'Unknown',
+                        {DateTimeOffset.UtcNow}, 'Ready', 0, {Image(login).Embedding})
+                    """, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 Assert.True(
                     await probe.AppUsers.AnyAsync(user => user.Login == "migration-existing", cancellationToken));

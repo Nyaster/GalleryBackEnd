@@ -48,7 +48,8 @@ public sealed class UploadPermissionHandlerTests
         Assert.Equal(blocked, reported.UploadsBlocked);
         var snapshot = await Access(user).GetAccessAsync(user.Id, CancellationToken.None);
         Assert.Equal(allowed, Shared.DataTransferObjects.AppUserDto.FromUser(user, snapshot!).CanUploadImages);
-        stager.Verify(service => service.StageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+        stager.Verify(
+            service => service.StageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -76,7 +77,8 @@ public sealed class UploadPermissionHandlerTests
 
         await Assert.ThrowsAsync<AppForbiddenException>(() => handler.Handle(UploadCommand(), CancellationToken.None));
 
-        stager.Verify(service => service.StageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+        stager.Verify(
+            service => service.StageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -173,8 +175,10 @@ public sealed class UploadPermissionHandlerTests
     private static Application.Features.Images.UploadImage.Handler UploadHandler(IRepositoryManager repositories,
         IUserContext currentUser,
         Mock<IImageStager>? stager = null)
-        => new(repositories, (stager ?? new Mock<IImageStager>()).Object,
-            currentUser, TimeProvider.System,
+        => new(
+            new Application.Features.Images.GalleryUploadWriter(repositories, currentUser, Access(),
+                TimeProvider.System),
+            (stager ?? new Mock<IImageStager>()).Object,
             Options.Create(new ImageStorageOptions()));
 
     private static Application.Features.Images.UploadImage.Command UploadCommand()
@@ -224,7 +228,8 @@ public sealed class UploadPermissionHandlerTests
         public int? UserId => userId;
         public string? Login => "tester";
 
-        public bool HasPermission(string permission) => roles.Any(role => Entities.Models.AccessPermission.HasLegacyPermission(role.ToString(), permission));
+        public bool HasPermission(string permission) => roles.Any(role =>
+            Entities.Models.AccessPermission.HasLegacyPermission(role.ToString(), permission));
 
         public void RequireAuthenticated()
         {

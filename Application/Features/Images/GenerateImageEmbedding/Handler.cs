@@ -20,8 +20,9 @@ public sealed class Handler(IRepositoryManager repositories, IImageStorage stora
         var stopwatch = Stopwatch.StartNew();
         try
         {
-            if (!storage.Exists(image.StorageKey)) throw new FileNotFoundException("Image file does not exist.");
-            await using var stream = await storage.OpenReadAsync(image.StorageKey, cancellationToken);
+            var inputKey = image.PosterKey ?? image.StorageKey;
+            if (!storage.Exists(inputKey)) throw new FileNotFoundException("Image file does not exist.");
+            await using var stream = await storage.OpenReadAsync(inputKey, cancellationToken);
             image.Embedding = await generator.GenerateEmbeddingAsync(stream, cancellationToken);
             image.EmbeddingStatus = EmbeddingStatus.Ready;
             image.EmbeddingError = null;

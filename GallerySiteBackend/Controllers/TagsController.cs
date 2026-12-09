@@ -15,6 +15,7 @@ public sealed class TagsController(IMediator mediator) : ControllerBase
     [EnableRateLimiting("guest-read")]
     [HttpGet("suggestions")]
     public async Task<ActionResult<List<TagsDto>>> Suggestions([FromQuery] string query, [FromQuery] int limit = 20,
-        CancellationToken cancellationToken = default)
-        => Ok(await mediator.Send(new Application.Features.Images.GetTagSuggestion.Command(query, limit), cancellationToken));
+        CancellationToken cancellationToken = default, [FromQuery] bool includeVideos = false)
+        => Ok(await mediator.Send(new Application.Features.Images.GetTagSuggestion.Command(query, limit, includeVideos),
+            cancellationToken));
 }

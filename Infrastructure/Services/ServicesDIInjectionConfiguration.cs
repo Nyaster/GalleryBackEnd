@@ -18,6 +18,8 @@ public static class ServicesDiInjectionConfiguration
         services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
         services.AddSingleton<IImageStorage, LocalImageStorage>();
         services.AddSingleton<IImageProcessor, SkiaImageProcessor>();
+        services.AddSingleton<VideoProcessor>();
+        services.AddSingleton<IVideoStager, VideoStager>();
         services.AddSingleton<IImageStager, ImageStager>();
         services.AddSingleton<IImageDerivativeCache, LocalImageDerivativeCache>();
         services.AddScoped<IImageParserService, AppImageParserService>();

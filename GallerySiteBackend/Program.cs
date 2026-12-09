@@ -42,6 +42,7 @@ builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IUserContext, HttpUserContext>();
+builder.Services.AddScoped<Application.Features.Images.GalleryUploadWriter>();
 builder.Services.AddScoped(services => services.GetRequiredService<IHttpContextAccessor>().HttpContext?
     .Features.Get<AccountAccessDto>() ?? throw new Entities.Exceptions.AppUserUnauthorizedException("Authentication is required."));
 builder.Services.AddSingleton(TimeProvider.System);
@@ -66,6 +67,8 @@ builder.Services.AddOptions<JwtConfiguration>().Bind(builder.Configuration.GetSe
 builder.Services.AddOptions<ImageStorageOptions>().Bind(builder.Configuration.GetSection("ImageStorage"))
     .ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddOptions<EmbeddingOptions>().Bind(builder.Configuration.GetSection("Embedding"))
+    .ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddOptions<VideoUploadOptions>().Bind(builder.Configuration.GetSection("VideoUpload"))
     .ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddOptions<ForMeFeedOptions>().Bind(builder.Configuration.GetSection("ForMeFeed"))
     .ValidateDataAnnotations().ValidateOnStart();

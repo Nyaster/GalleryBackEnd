@@ -35,8 +35,9 @@ public sealed class AdministrationController(IMediator mediator) : ControllerBas
     [HttpGet("images/pending")]
     [Authorize(Policy = AccessPermission.ImagesReviewQueue)]
     public async Task<ActionResult<List<AppImageDto>>> PendingImages([FromQuery] int page = 1, [FromQuery] int pageSize = 20,
-        CancellationToken cancellationToken = default)
-        => Ok(await mediator.Send(new Application.Features.Administration.GetPendingImages.Command(page, pageSize), cancellationToken));
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeVideos = false)
+        => Ok(await mediator.Send(new Application.Features.Administration.GetPendingImages.Command(page, pageSize, includeVideos), cancellationToken));
 
     [HttpPatch("images/{id:int}/moderation")]
     [Authorize(Policy = "images.changeModeration")]
@@ -52,8 +53,9 @@ public sealed class AdministrationController(IMediator mediator) : ControllerBas
     [HttpGet("images/hidden")]
     [Authorize(Policy = AccessPermission.ImagesReviewQueue)]
     public async Task<ActionResult<List<AppImageDto>>> HiddenImages([FromQuery] int page = 1, [FromQuery] int pageSize = 20,
-        CancellationToken cancellationToken = default)
-        => Ok(await mediator.Send(new Application.Features.Administration.GetHiddenImages.Command(page, pageSize), cancellationToken));
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeVideos = false)
+        => Ok(await mediator.Send(new Application.Features.Administration.GetHiddenImages.Command(page, pageSize, includeVideos), cancellationToken));
 
     [HttpGet("tags")]
     [Authorize(Policy = AccessPermission.TagsModerate)]

@@ -8,6 +8,10 @@ public sealed class AppImageEfConfiguration : IEntityTypeConfiguration<AppImage>
 {
     public void Configure(EntityTypeBuilder<AppImage> builder)
     {
+        builder.Property(image => image.MediaType).HasConversion<string>().HasDefaultValue(MediaType.Image);
+        builder.Property(image => image.PosterKey).HasMaxLength(260);
+        builder.ToTable(t => t.HasCheckConstraint("CK_Images_VideoAssets",
+            """ "MediaType" = 'Image' OR ("MediaType" = 'Video' AND "PosterKey" IS NOT NULL AND "ContentType" IN ('video/mp4', 'video/webm')) """));
         builder.HasKey(image => image.Id);
         builder.HasDiscriminator<string>("image_type")
             .HasValue<UserMadeImage>("user")

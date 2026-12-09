@@ -13,7 +13,7 @@ public sealed record ImageMetadata(
     string StorageKey,
     string ContentType,
     bool HasEmbedding,
-    bool IsGuestVisible = false);
+    bool IsGuestVisible = false, MediaType MediaType = MediaType.Image, string? PosterKey = null);
 
 public sealed record ImageTagSummary(string Name, TagModerationStatus ModerationStatus);
 
@@ -34,4 +34,4 @@ public sealed record ImageCard(
     int CommentCount,
     bool IsLikedByCurrentUser,
     bool CanSeePendingTags,
-    bool IsGuestVisible = false);
+    bool IsGuestVisible = false, MediaType MediaType = MediaType.Image);

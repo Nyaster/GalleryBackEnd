@@ -11,7 +11,7 @@ public sealed class DiscoveryRepository(RepositoryContext context) : IDiscoveryR
 {
     public async Task<DiscoveryPage> GetCollectionAsync(DiscoveryCollection collection, DateTimeOffset startUtc,
         DateTimeOffset endUtc, int? userId, int page, int pageSize,
-        IReadOnlyList<AiUsageClassification>? aiUsage = null, CancellationToken cancellationToken = default)
+        IReadOnlyList<AiUsageClassification>? aiUsage = null, CancellationToken cancellationToken = default, bool includeVideos = false)
     {
         // PostgreSQL repeatable read keeps totals, metrics and cards on the same snapshot.
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead,
@@ -21,6 +21,7 @@ public sealed class DiscoveryRepository(RepositoryContext context) : IDiscoveryR
                                                                   image.ModerationStatus == ModerationStatus.Approved)
             .ApplyViewerVisibility(context, userId);
         if (userId is null) images = images.Where(GuestImageQuery.IsEligible);
+        if (!includeVideos) images = images.Where(image => image.MediaType == MediaType.Image);
         var galleryTotal = await images.CountAsync(cancellationToken);
         if (aiUsage is { Count: > 0 })
         {
@@ -88,7 +89,7 @@ public sealed class DiscoveryRepository(RepositoryContext context) : IDiscoveryR
                     image.DeletedAtUtc,
                     image.Likes.Count,
                     image.Comments.Count(comment => comment.DeletedAtUtc == null),
-                    userId != null && image.Likes.Any(like => like.UserId == userId)))
+                    userId != null && image.Likes.Any(like => like.UserId == userId)) { MediaType = image.MediaType })
                 .ToDictionaryAsync(image => image.Id, cancellationToken);
             cards = rows.Select(row => new DiscoveryEntryDto(imagesById[row.ImageId],
                 row.PeriodLikeCount, row.PeriodCommentCount)).ToArray();

@@ -15,6 +15,7 @@ public interface IImageStager
 public interface IStagedImage : IAsyncDisposable
 {
     string StorageKey { get; }
+    string? PosterKey => null;
     InspectedImage Metadata { get; }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using Contracts;
+using Entities.Exceptions;
 using Entities.Models;
 using Microsoft.EntityFrameworkCore;
 using Pgvector.EntityFrameworkCore;
@@ -32,7 +33,7 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
         => query.Where(image => image.Id == id)
             .Select(image => new ImageMetadata(image.Id, image.UploadedById, image.Visibility,
                 image.ModerationStatus, image.DeletedAtUtc, image.StorageKey, image.ContentType,
-                image.Embedding != null, guestFiltered))
+                image.Embedding != null, guestFiltered, image.MediaType, image.PosterKey))
             .SingleOrDefaultAsync(cancellationToken);
 
     public Task<ImageCard?> GetCardByIdAsync(int id, ImageViewer viewer, CancellationToken cancellationToken = default)
@@ -54,6 +55,7 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
         if (request.Sort == ImageSort.Random && !hasRandomSeed)
             throw new InvalidOperationException("A valid random sort seed is required.");
         var query = VisibleImageQuery(viewer).Where(IsDiscoverable());
+        if (!request.IncludeVideos) query = query.Where(image => image.MediaType == MediaType.Image);
         query = request.Kind switch
         {
             ImageKind.Official => query.Where(image => image.Source == ImageSource.Scraped),
@@ -71,10 +73,12 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
     }
 
     public async Task<(List<ImageCard> Images, int Total)> GetUploadedByUserAsync(int userId, bool includeHidden,
-        int page, int pageSize, ImageViewer viewer, CancellationToken cancellationToken = default)
+        int page, int pageSize, ImageViewer viewer, CancellationToken cancellationToken = default,
+        bool includeVideos = false)
     {
         var query = ImageQuery(false).ApplyViewerVisibility(context, viewer.UserId ?? userId).Where(image =>
-            image.UploadedById == userId && (includeHidden || image.DeletedAtUtc == null));
+            (includeVideos || image.MediaType == MediaType.Image) && image.UploadedById == userId &&
+            (includeHidden || image.DeletedAtUtc == null));
         var total = await query.CountAsync(cancellationToken);
         var size = Math.Clamp(pageSize, 1, 50);
         var images = await ReadPageAsync(
@@ -85,10 +89,11 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
 
     public async Task<(List<ImageCard> Images, int Total)> GetLikedByUserAsync(int userId, int page, int pageSize,
         ImageViewer viewer, CancellationToken cancellationToken = default,
-        IReadOnlyList<AiUsageClassification>? aiUsage = null)
+        IReadOnlyList<AiUsageClassification>? aiUsage = null, bool includeVideos = false)
     {
         // An authenticated personal feed can project cards without viewer-specific details.
         var visible = ImageQuery(false).ApplyViewerVisibility(context, viewer.UserId ?? userId);
+        if (!includeVideos) visible = visible.Where(image => image.MediaType == MediaType.Image);
         var discoverable = ApplyAiUsageFilter(visible.Where(IsDiscoverable()), aiUsage);
         // Join the unique (ImageId, UserId) like instead of looking its timestamp up
         // for every candidate. The existing user/time/image index can supply page order.
@@ -105,7 +110,7 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
 
     public async Task<(List<ImageCard> Images, int Total)> GetRecommendationsAsync(int imageId, int page, int pageSize,
         ImageViewer viewer, CancellationToken cancellationToken = default,
-        IReadOnlyList<AiUsageClassification>? aiUsage = null)
+        IReadOnlyList<AiUsageClassification>? aiUsage = null, bool includeVideos = false)
     {
         var visible = VisibleImageQuery(viewer);
         var embedding = await visible.Where(image => image.Id == imageId)
@@ -115,6 +120,7 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
         var size = Math.Clamp(pageSize, 1, 50);
         var normalizedPage = Math.Max(page, 1);
         var query = visible.Where(IsDiscoverable())
+            .Where(image => includeVideos || image.MediaType == MediaType.Image)
             .Where(image => image.Id != imageId && image.Embedding != null);
         query = ApplyAiUsageFilter(query, aiUsage);
         query = query
@@ -126,15 +132,17 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
     }
 
     public Task<List<ImageCard>> GetPendingAsync(int page, int pageSize, ImageViewer viewer,
-        CancellationToken cancellationToken = default)
-        => ReadModerationPageAsync(ImageQuery(false)
+        CancellationToken cancellationToken = default, bool includeVideos = false)
+        => ReadModerationPageAsync(ImageQuery(false).Where(image => includeVideos || image.MediaType == MediaType.Image)
                 .Where(image => image.DeletedAtUtc == null && image.ModerationStatus == ModerationStatus.Pending)
                 .OrderBy(image => image.UploadedAtUtc).ThenBy(image => image.Id), page, pageSize, viewer,
             cancellationToken);
 
     public Task<List<ImageCard>> GetHiddenAsync(int page, int pageSize, ImageViewer viewer,
-        CancellationToken cancellationToken = default)
-        => ReadModerationPageAsync(ImageQuery(false).Where(image => image.DeletedAtUtc != null)
+        CancellationToken cancellationToken = default, bool includeVideos = false)
+        => ReadModerationPageAsync(ImageQuery(false).Where(image => image.DeletedAtUtc != null &&
+                                                                    (includeVideos ||
+                                                                     image.MediaType == MediaType.Image))
                 .OrderByDescending(image => image.DeletedAtUtc).ThenByDescending(image => image.Id),
             page, pageSize, viewer, cancellationToken);
 
@@ -149,6 +157,9 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
         CancellationToken cancellationToken = default)
     {
         var cleaned = tagNames.Select(NormalizeTag).Where(tag => tag.Length > 0).Distinct().Take(20).ToArray();
+        if (cleaned.Any(tag => tag.Contains('\0') || tag.EnumerateRunes().Count() > ImageTag.MaximumNameLength))
+            throw new Base400BadRequestException(
+                $"Tags may contain up to {ImageTag.MaximumNameLength} characters and cannot contain null characters.");
         var existing = await GetByNormalizedNamesAsync(cleaned, cancellationToken);
         var known = existing.Select(tag => tag.NormalizedName).ToHashSet();
         var newTags = cleaned.Where(tag => known.Add(tag)).Select(tag => new ImageTag
@@ -165,9 +176,11 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
     }
 
     public Task<List<ImageTag>> GetTagSuggestionsAsync(string normalizedQuery, int limit, ImageViewer viewer,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool includeVideos = false)
     {
-        var eligible = VisibleImageQuery(viewer).Where(IsDiscoverable()).Select(image => image.Id);
+        var images = VisibleImageQuery(viewer).Where(IsDiscoverable());
+        if (!includeVideos) images = images.Where(image => image.MediaType == MediaType.Image);
+        var eligible = images.Select(image => image.Id);
         return context.Tags.AsNoTracking().Where(tag => tag.ModerationStatus == TagModerationStatus.Approved)
             .Where(tag => tag.AppImages.Any(image => eligible.Contains(image.Id)))
             .Where(tag => EF.Functions.ILike(tag.NormalizedName, $"{EscapeLike(normalizedQuery)}%", "\\"))

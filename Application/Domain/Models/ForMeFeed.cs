@@ -4,6 +4,7 @@ public sealed class ForMeFeed
 {
     public Guid Id { get; set; }
     public int UserId { get; set; }
+    public bool IncludeVideos { get; set; }
     public string Mode { get; set; } = "Fallback";
     public int[] AiUsage { get; set; } = [];
     public string[] ExcludedTags { get; set; } = [];

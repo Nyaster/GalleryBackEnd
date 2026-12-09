@@ -26,6 +26,10 @@ public sealed record AppImageDto(
     bool CanEditTags = false,
     bool CanViewTagHistory = false)
 {
+    public MediaType MediaType { get; init; }
+    public string ThumbnailUrl => ContentUrl + "?format=preview";
+    public string? PlaybackUrl => MediaType == MediaType.Video ? ContentUrl : null;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? TotalViews { get; init; }
 

@@ -21,6 +21,41 @@ namespace GallerySiteIntegrationTests;
 
 public sealed class ImageReadRepositoryTests(PostgresFixture database) : IClassFixture<PostgresFixture>
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VideoOptIn_FiltersBeforeCountingAndPaging(bool includeVideos)
+    {
+        var seed = await SeedAsync();
+        await using var context = database.CreateContext();
+        int[] videos = [seed.PublicIds[0], seed.PendingId, seed.HiddenId];
+        await context.Images.Where(image => videos.Contains(image.Id)).ExecuteUpdateAsync(update => update
+            .SetProperty(image => image.MediaType, MediaType.Video)
+            .SetProperty(image => image.ContentType, "video/mp4")
+            .SetProperty(image => image.PosterKey, "test/poster.jpg"));
+        var repository = new AppImageRepository(context);
+        var visitor = new ImageViewer(seed.VisitorId, false);
+        var owner = new ImageViewer(seed.OwnerId, false);
+        var search = await repository.SearchAsync(new SearchImageDto(null, PageSize: 1, IncludeVideos: includeVideos), visitor);
+        Assert.Equal(includeVideos ? 4 : 3, search.Total);
+        Assert.Equal(seed.PublicIds[includeVideos ? 0 : 1], Assert.Single(search.Images).Id);
+        var uploaded = await repository.GetUploadedByUserAsync(seed.OwnerId, true, 1, 1, owner, includeVideos: includeVideos);
+        Assert.Equal(includeVideos ? 7 : 4, uploaded.Total);
+        var liked = await repository.GetLikedByUserAsync(seed.VisitorId, 1, 10, visitor, includeVideos: includeVideos);
+        Assert.Equal(includeVideos ? 2 : 1, liked.Total);
+        var similar = await repository.GetRecommendationsAsync(seed.PublicIds[1], 1, 10, visitor, includeVideos: includeVideos);
+        Assert.Equal(includeVideos ? 3 : 2, similar.Total);
+        Assert.Equal(includeVideos ? 1 : 0, (await repository.GetPendingAsync(1, 1, owner, includeVideos: includeVideos)).Count);
+        Assert.Equal(includeVideos ? 1 : 0, (await repository.GetHiddenAsync(1, 1, owner, includeVideos: includeVideos)).Count);
+
+        var now = DateTimeOffset.UtcNow;
+        var discovery = await new DiscoveryRepository(context).GetCollectionAsync(DiscoveryCollection.NewUploads,
+            now.AddDays(-1), now.AddDays(1), seed.VisitorId, 1, 1, includeVideos: includeVideos);
+        Assert.Equal(includeVideos ? 4 : 3, discovery.GalleryTotal);
+        Assert.Equal(includeVideos ? 3 : 2, discovery.Total);
+        Assert.Equal(includeVideos ? MediaType.Video : MediaType.Image, Assert.Single(discovery.Entries).Image.MediaType);
+    }
+
     [Fact]
     public async Task ImageCards_EngagedImages_ProjectsCountsAndOnlyRequestedPage()
     {
