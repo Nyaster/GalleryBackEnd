@@ -45,6 +45,17 @@ public sealed class VideoStagerTests
     }
 
     [Fact]
+    public async Task ClipWithBlackOpening_UsesVisibleFrameForPoster()
+    {
+        using var processor = new VideoProcessor(Options.Create(new VideoUploadOptions()));
+        var (_, bytes) = await processor.ProcessAsync(Fixture("black-opening.mp4"), CancellationToken.None);
+
+        using var poster = SKBitmap.Decode(bytes);
+        Assert.NotNull(poster);
+        Assert.InRange(poster.GetPixel(poster.Width / 2, poster.Height / 2).Red, 200, 255);
+    }
+
+    [Fact]
     public async Task AnamorphicClip_UsesDisplayAspectRatioAndBoundsThePoster()
     {
         using var processor = new VideoProcessor(Options.Create(new VideoUploadOptions()));
@@ -53,6 +64,9 @@ public sealed class VideoStagerTests
         Assert.Equal((1600, 400), (metadata.Width, metadata.Height));
         using var poster = SKCodec.Create(new MemoryStream(bytes));
         Assert.Equal((768, 192), (poster.Info.Width, poster.Info.Height));
+        using var bitmap = SKBitmap.Decode(bytes);
+        Assert.NotNull(bitmap);
+        Assert.InRange(bitmap.GetPixel(bitmap.Width / 2, bitmap.Height / 2).Red, 0, 10);
     }
 
     [Theory]

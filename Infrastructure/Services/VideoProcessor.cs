@@ -6,6 +6,7 @@ using System.Text.Json;
 using Entities.Exceptions;
 using Microsoft.Extensions.Options;
 using Service.Contracts;
+using SkiaSharp;
 
 namespace Service;
 
@@ -33,7 +34,7 @@ public sealed class VideoProcessor(IOptions<VideoUploadOptions> options) : IDisp
             ];
             var json = await RunAsync("ffprobe", [
                 "-v", "quiet", .. input, "-show_entries",
-                "stream=codec_type,codec_name,pix_fmt,width,height,sample_aspect_ratio:stream_disposition=attached_pic:stream_side_data=rotation",
+                "format=duration:stream=codec_type,codec_name,pix_fmt,width,height,sample_aspect_ratio:stream_disposition=attached_pic:stream_side_data=rotation",
                 "-of", "json"
             ], 32 * 1024, budget.Token);
             using var probe = JsonDocument.Parse(json);
@@ -41,13 +42,37 @@ public sealed class VideoProcessor(IOptions<VideoUploadOptions> options) : IDisp
             var scale = Math.Min(1d, (double)PosterLongEdge / Math.Max(metadata.Width, metadata.Height));
             var width = Math.Max(1, (int)Math.Round(metadata.Width * scale));
             var height = Math.Max(1, (int)Math.Round(metadata.Height * scale));
-            var jpeg = await RunAsync("ffmpeg", [
-                    "-v", "quiet", "-nostdin", .. input, "-map", "0:v:0",
-                    "-map_metadata", "-1", "-frames:v", "1", "-filter_threads", "1",
-                    "-vf", $"scale={width}:{height},setsar=1", "-threads", "1", "-c:v", "mjpeg", "-f", "image2pipe",
-                    "pipe:1"
-                ],
-                4 * 1024 * 1024, budget.Token);
+            var jpeg = await ExtractFrameAsync(input, width, height, 0, budget.Token);
+            if (IsDarkPoster(jpeg))
+            {
+                var duration = probe.RootElement.TryGetProperty("format", out var format)
+                    ? ReadString(format, "duration")
+                    : null;
+                double[] sampleTimes = double.TryParse(duration, CultureInfo.InvariantCulture, out var seconds) &&
+                                       double.IsFinite(seconds) && seconds > 0
+                    ? [Math.Min(1, seconds / 4), seconds / 2, seconds * 0.8]
+                    : [1, 4, 0.1];
+                foreach (var time in sampleTimes)
+                {
+                    try
+                    {
+                        var candidate = await ExtractFrameAsync(input, width, height, time, budget.Token);
+                        if (candidate.Length == 0 || IsDarkPoster(candidate)) continue;
+                        return (metadata, candidate);
+                    }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                    {
+                        // The first frame already validated. Keep it when the sampling budget runs out.
+                        break;
+                    }
+                    catch (ImageUploadValidationError)
+                    {
+                        // Some clips decode from the beginning but cannot seek to a later frame.
+                        break;
+                    }
+                }
+            }
+
             return (metadata, jpeg);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
@@ -58,6 +83,34 @@ public sealed class VideoProcessor(IOptions<VideoUploadOptions> options) : IDisp
         {
             _slots.Release();
         }
+    }
+
+    private static Task<byte[]> ExtractFrameAsync(string[] input, int width, int height, double seconds,
+        CancellationToken token)
+    {
+        string[] seek = seconds > 0 ? ["-ss", seconds.ToString("F6", CultureInfo.InvariantCulture)] : [];
+        return RunAsync("ffmpeg", [
+            "-v", "quiet", "-nostdin", .. seek, .. input, "-map", "0:v:0",
+            "-map_metadata", "-1", "-frames:v", "1", "-filter_threads", "1",
+            "-vf", $"scale={width}:{height},setsar=1", "-threads", "1", "-c:v", "mjpeg", "-f", "image2pipe",
+            "pipe:1"
+        ], 4 * 1024 * 1024, token, allowEmptyOutput: seconds > 0);
+    }
+
+    public static bool IsDarkPoster(byte[] jpeg)
+    {
+        using var bitmap = SKBitmap.Decode(jpeg) ?? throw new ImageUploadValidationError("Invalid video poster.");
+        var samples = 0;
+        var visible = 0;
+        for (var y = 0; y < bitmap.Height; y += Math.Max(1, bitmap.Height / 32))
+        for (var x = 0; x < bitmap.Width; x += Math.Max(1, bitmap.Width / 32))
+        {
+            var color = bitmap.GetPixel(x, y);
+            if (Math.Max(color.Red, Math.Max(color.Green, color.Blue)) > 32) visible++;
+            samples++;
+        }
+
+        return visible * 100 < samples * 5;
     }
 
     private InspectedImage InspectStreams(JsonElement root, string container)
@@ -225,7 +278,7 @@ public sealed class VideoProcessor(IOptions<VideoUploadOptions> options) : IDisp
     }
 
     private static async Task<byte[]> RunAsync(string executable, string[] arguments, int outputLimit,
-        CancellationToken token)
+        CancellationToken token, bool allowEmptyOutput = false)
     {
         var info = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true };
         foreach (var arg in arguments) info.ArgumentList.Add(arg);
@@ -245,7 +298,7 @@ public sealed class VideoProcessor(IOptions<VideoUploadOptions> options) : IDisp
             }
 
             await process.WaitForExitAsync(token);
-            if (process.ExitCode != 0 || output.Length == 0)
+            if (process.ExitCode != 0 || (!allowEmptyOutput && output.Length == 0))
                 throw new ImageUploadValidationError("The uploaded clip could not be inspected or decoded.");
             return output.ToArray();
         }

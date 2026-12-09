@@ -6,6 +6,8 @@ clip() {
     ffmpeg -y -hide_banner -loglevel error -f lavfi -i testsrc2=size=64x48:rate=5 "$@"
 }
 clip -t 0.4 -c:v libx264 -pix_fmt yuv420p h264-silent.mp4
+ffmpeg -y -hide_banner -loglevel error -f lavfi -i color=white:size=64x48:rate=5:duration=4 \
+    -vf "drawbox=color=black:t=fill:enable='lt(t,1)'" -c:v libx264 -pix_fmt yuv420p black-opening.mp4
 clip -f lavfi -i sine=frequency=440 -t 0.4 -c:v libx264 -pix_fmt yuv420p -c:a aac h264-aac.mp4
 ffmpeg -y -hide_banner -loglevel error -i h264-aac.mp4 -c copy -brand cmfc compatible-brand.mp4
 ffmpeg -y -hide_banner -loglevel error -display_rotation 90 -i h264-silent.mp4 -c copy rotated.mp4

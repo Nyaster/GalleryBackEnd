@@ -80,6 +80,15 @@ For signed-in native video playback, exchange the bearer at `POST /api/auth/play
 to the supplied playback URL. The player can stream and seek using ordinary HTTP byte ranges. See the
 [endpoint chart](ENDPOINTS.md) for the cookie lifetime and renewal header.
 
+To repair an existing black video thumbnail, run the following command against the same database and media
+volume as the API. Supply the clip's storage key to repair one item, or omit it to check all undeleted clips.
+The command updates a poster only when it finds a visible frame. It keeps the original clip and gives the
+replacement JPEG a new ETag.
+
+```bash
+dotnet run --project GallerySiteBackend/GallerySiteBackend.csproj -- --repair-video-posters uploads/CLIP_KEY.mp4
+```
+
 Apply the `AddContentVisibility` migration before deploying the content settings API. It starts existing and new
 accounts with **Display all content** off and creates an empty rule list. Once all API instances are updated, admins
 can add individual approved tags or groups of tags that must occur together. The backend applies the rules to guests

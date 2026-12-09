@@ -189,6 +189,15 @@ builder.Services.AddHostedService<RefreshSessionCleanupService>();
 builder.Services.AddHostedService<ForMeFeedCleanupService>();
 
 var app = builder.Build();
+var repairIndex = Array.FindIndex(args, value => value.Equals("--repair-video-posters", StringComparison.OrdinalIgnoreCase));
+if (repairIndex >= 0)
+{
+    var storageKey = args.ElementAtOrDefault(repairIndex + 1);
+    await using var scope = app.Services.CreateAsyncScope();
+    var repair = ActivatorUtilities.CreateInstance<VideoPosterRepair>(scope.ServiceProvider);
+    Environment.ExitCode = await repair.RunAsync(storageKey, CancellationToken.None);
+    return;
+}
 if (args.Contains("--migrate", StringComparer.OrdinalIgnoreCase))
 {
     await DatabaseMigrationService.MigrateAsync(app.Services, app.Logger, CancellationToken.None);
