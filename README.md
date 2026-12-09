@@ -73,8 +73,12 @@ See [API_REFERENCE.md](API_REFERENCE.md) for the exact public routes and visibil
 
 Guest reads have no viewing quota and share a default limit of 300 requests per IP per minute per API process, including
 image files. Configure `GuestBrowsing__RequestsPerMinute` for SDK runs or `GUEST_BROWSING_REQUESTS_PER_MINUTE` in the
-Compose `.env` file. Guest responses are not cached; opened read routes vary by `Authorization`. Invalid/expired
-tokens return `401`, while ineligible guest image URLs return `404`.
+Compose `.env` file. Guest reads vary by `Authorization`. Video files and posters use private ETag revalidation.
+Invalid or expired tokens return `401`, and ineligible guest image URLs return `404`.
+
+For signed-in native video playback, exchange the bearer at `POST /api/auth/playback-cookie`, then add `playback=1`
+to the supplied playback URL. The player can stream and seek using ordinary HTTP byte ranges. See the
+[endpoint chart](ENDPOINTS.md) for the cookie lifetime and renewal header.
 
 Apply the `AddContentVisibility` migration before deploying the content settings API. It starts existing and new
 accounts with **Display all content** off and creates an empty rule list. Once all API instances are updated, admins

@@ -29,7 +29,8 @@ public sealed class Handler(
                 ? await repositories.AppImage.GetMetadataByIdAsync(request.Id, cancellationToken)
                 : await repositories.AppImage.GetReviewMetadataByIdAsync(request.Id, cancellationToken);
             image = metadata ?? throw new Base404ReturnException("Image not found.");
-            if (!canReadRestricted && image.MediaType == MediaType.Image && request.Format != ImageContentFormat.Preview)
+            if (!canReadRestricted && image.MediaType == MediaType.Image &&
+                request.Format != ImageContentFormat.Preview)
                 throw new AppForbiddenException("Only image previews are available with your permissions.");
         }
         else
@@ -41,17 +42,20 @@ public sealed class Handler(
         if (!storage.Exists(image.StorageKey))
             throw new InvalidOperationException("Image data is unavailable.");
 
-        if (image.MediaType == MediaType.Video && request.Format != ImageContentFormat.Original)
+        if (image.MediaType == MediaType.Video)
         {
-            var poster = image.PosterKey ?? throw new InvalidOperationException("Video poster is unavailable.");
-            return new ImageContent(await storage.OpenReadAsync(poster, cancellationToken), "image/jpeg");
+            var original = request.Format == ImageContentFormat.Original;
+            var storageKey = original
+                ? image.StorageKey
+                : image.PosterKey ?? throw new InvalidOperationException("Video poster is unavailable.");
+            return new ImageContent(await storage.OpenReadAsync(storageKey, cancellationToken),
+                original ? image.ContentType : "image/jpeg", EnableRanges: original, VersionKey: storageKey);
         }
 
         return request.Format switch
         {
             ImageContentFormat.Original => new ImageContent(
-                await storage.OpenReadAsync(image.StorageKey, cancellationToken), image.ContentType,
-                EnableRanges: image.MediaType == MediaType.Video),
+                await storage.OpenReadAsync(image.StorageKey, cancellationToken), image.ContentType),
             ImageContentFormat.Jpeg when string.Equals(image.ContentType, "image/jpeg",
                     StringComparison.OrdinalIgnoreCase) =>
                 new ImageContent(await storage.OpenReadAsync(image.StorageKey, cancellationToken), image.ContentType),
@@ -67,4 +71,8 @@ public sealed class Handler(
     }
 }
 
-public sealed record ImageContent(Stream Stream, string ContentType, bool EnableRanges = false);
+public sealed record ImageContent(
+    Stream Stream,
+    string ContentType,
+    bool EnableRanges = false,
+    string? VersionKey = null);

@@ -21,17 +21,20 @@ public sealed class GuestBrowsingMiddleware(RequestDelegate next)
             if (!context.Response.Headers.Vary.ToString().Split(',')
                     .Any(value => value.Trim().Equals(HeaderNames.Authorization, StringComparison.OrdinalIgnoreCase)))
                 context.Response.Headers.Append(HeaderNames.Vary, HeaderNames.Authorization);
-            context.Response.Headers.CacheControl = "private, no-store";
+            if (context.Response.StatusCode >= StatusCodes.Status400BadRequest)
+                context.Response.Headers.CacheControl = "private, no-store";
+            else
+                context.Response.Headers.TryAdd(HeaderNames.CacheControl, "private, no-store");
             return Task.CompletedTask;
         });
 
         // AllowAnonymous bypasses authorization even when JWT validation failed.
-        // A supplied credential must therefore be checked before treating a request as a guest.
-        if (context.Request.Headers.ContainsKey(HeaderNames.Authorization))
+        // Explicit playback also requires an identity when the browser has already dropped an expired cookie.
+        if (context.Request.Headers.ContainsKey(HeaderNames.Authorization) || PlaybackCookie.IsPlaybackRequest(context))
         {
             var result = await context.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
             if (!result.Succeeded)
-                throw new AppUserUnauthorizedException("The supplied access token is invalid or expired.");
+                throw new AppUserUnauthorizedException("A valid access credential is required.");
         }
 
         await next(context);

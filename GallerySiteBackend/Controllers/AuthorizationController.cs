@@ -1,5 +1,8 @@
 using Application.Features.Users;
 using MediatR;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +15,8 @@ namespace GallerySiteBackend.Presentation;
 
 [ApiController]
 [Route("api/auth")]
-public sealed class AuthorizationController(IMediator mediator, IOptions<JwtConfiguration> jwt) : ControllerBase
+public sealed class AuthorizationController(IMediator mediator, IOptions<JwtConfiguration> jwt, PlaybackCookie playback)
+    : ControllerBase
 {
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
@@ -24,6 +28,7 @@ public sealed class AuthorizationController(IMediator mediator, IOptions<JwtConf
         var result = await mediator.Send(new Application.Features.Users.RegisterNewUser.Command(request),
             cancellationToken);
         SetRefreshCookie(result);
+        ClearPlaybackCookieIfPresent();
         return StatusCode(StatusCodes.Status201Created, result.Response);
     }
 
@@ -36,6 +41,7 @@ public sealed class AuthorizationController(IMediator mediator, IOptions<JwtConf
         var result = await mediator.Send(new Application.Features.Users.AuthorizeUser.Command(request),
             cancellationToken);
         SetRefreshCookie(result);
+        ClearPlaybackCookieIfPresent();
         return Ok(result.Response);
     }
 
@@ -54,6 +60,26 @@ public sealed class AuthorizationController(IMediator mediator, IOptions<JwtConf
         return Ok(result.Response);
     }
 
+    [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
+    [HttpPost("playback-cookie")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> IssuePlaybackCookie()
+    {
+        var bearer = await HttpContext.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+        var token = bearer.Properties?.GetTokenValue("access_token");
+        var now = DateTimeOffset.UtcNow;
+        if (token is null || bearer.Properties?.ExpiresUtc is not { } tokenExpiry || tokenExpiry <= now)
+            return Unauthorized();
+
+        var expires = now + PlaybackCookie.Lifetime;
+        if (expires > tokenExpiry) expires = tokenExpiry;
+        Response.Cookies.Append(PlaybackCookie.Name, playback.Protector.Protect(token, expires),
+            PlaybackCookie.Options(jwt.Value.RefreshCookieSecure, expires));
+        Response.Headers[PlaybackCookie.ExpiryHeader] = expires.ToString("O");
+        return NoContent();
+    }
+
     [AllowAnonymous]
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -63,6 +89,7 @@ public sealed class AuthorizationController(IMediator mediator, IOptions<JwtConf
             !string.IsNullOrWhiteSpace(refreshToken))
             await mediator.Send(new Application.Features.Users.LogoutUser.Command(refreshToken), cancellationToken);
         Response.Cookies.Delete(jwt.Value.RefreshCookieName, RefreshCookieOptions());
+        ClearPlaybackCookieIfPresent();
         return NoContent();
     }
 
@@ -119,7 +146,14 @@ public sealed class AuthorizationController(IMediator mediator, IOptions<JwtConf
     {
         await mediator.Send(new RecoverAccountCommand(request), cancellationToken);
         Response.Cookies.Delete(jwt.Value.RefreshCookieName, RefreshCookieOptions());
+        ClearPlaybackCookieIfPresent();
         return NoContent();
+    }
+
+    private void ClearPlaybackCookieIfPresent()
+    {
+        if (Request.Cookies.ContainsKey(PlaybackCookie.Name))
+            Response.Cookies.Delete(PlaybackCookie.Name, PlaybackCookie.Options(jwt.Value.RefreshCookieSecure));
     }
 
     private void SetRefreshCookie(AuthCommandResult result)

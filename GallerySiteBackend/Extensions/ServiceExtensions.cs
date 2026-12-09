@@ -29,12 +29,13 @@ public static class ServiceExtensions
         {
             if (origins.Length == 0) return;
             policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()
-                .WithExposedHeaders("X-Request-ID", "Accept-Ranges", "Content-Range");
+                .WithExposedHeaders("X-Request-ID", "Accept-Ranges", "Content-Range", PlaybackCookie.ExpiryHeader);
         }));
     }
 
     public static void ConfigureJwtToken(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddSingleton<PlaybackCookie>();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
         {
             // Resolve after host configuration is complete, like the options used to issue JWTs.
@@ -55,6 +56,7 @@ public static class ServiceExtensions
             };
             options.Events = new JwtBearerEvents
             {
+                OnMessageReceived = PlaybackCookie.ReadAsync,
                 OnTokenValidated = async context =>
                 {
                     var principal = context.Principal!;

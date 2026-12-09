@@ -9,7 +9,8 @@ Routes are relative to the API host. **Guest** means the caller may omit credent
 | POST `/api/auth/register` | Public | Create an account, return its access token and user data, and set the refresh cookie (201). |
 | POST `/api/auth/login` | Public | Validate login and password, return the access token and user data, and set the refresh cookie. |
 | POST `/api/auth/refresh` | Refresh cookie | Rotate the session cookie and issue a new access token. A missing or invalid cookie returns 401. |
-| POST `/api/auth/logout` | Public | Revoke the supplied refresh session if present and clear its cookie (204). |
+| POST `/api/auth/playback-cookie` | Member with bearer token | Issue the HttpOnly, SameSite=Strict `gallery_playback` cookie (204), valid for up to five minutes and capped by bearer expiry. The `Playback-Cookie-Expires` header gives the UTC expiry for renewal. |
+| POST `/api/auth/logout` | Public | Revoke the supplied refresh session if present and clear the refresh and playback cookies (204). |
 | GET `/api/auth/me` | Member | Read the current profile, permissions, enrollment, backup-code count and upload access. |
 | POST `/api/auth/authenticator/setup` | Member | Start enrollment or replacement. Return the setup ID, manual key, authenticator URI and expiry. |
 | POST `/api/auth/authenticator/confirm` | Member | Verify the pending setup and app code, enable the authenticator and return ten backup codes once. |
@@ -20,7 +21,7 @@ Routes are relative to the API host. **Guest** means the caller may omit credent
 
 ## Gallery, interactions and feeds
 
-Lists that accept `includeVideos` default to still images. Set it on the first For Me request only. Image detail and content use the same media ID for stills and clips.
+Lists that accept `includeVideos` default to still images. Set it on the first For Me request only. Image detail and content use the same media ID for stills and clips. For signed-in native playback, add `playback=1` to the supplied playback URL. On gallery and moderation content GET and HEAD, this requires a valid bearer or playback cookie and returns 401 when both are absent. An explicit Authorization header takes precedence. Ordinary content URLs ignore the cookie. Each range request checks current access.
 
 | Method and route | Access | Behavior |
 |---|---|---|
@@ -28,8 +29,8 @@ Lists that accept `includeVideos` default to still images. Set it on the first F
 | POST `/api/images` | Member with upload access | Validate a multipart image, store it and return the created card and detail URL (201). |
 | POST `/api/videos` | Member with upload access | Stream and validate a multipart clip, generate its poster and return the created gallery card (201). Disabled uploads return 404. |
 | GET `/api/images/{id}` | Guest | Return a readable card with interaction totals and viewer-specific action flags. |
-| GET `/api/images/{id}/content` | Guest | Serve the original, JPEG or preview. Clip originals support byte ranges. JPEG and preview return the clip poster. |
-| HEAD `/api/images/{id}/content` | Guest | Apply the same format, visibility and range checks and return content headers only. |
+| GET `/api/images/{id}/content` | Guest | Serve the original, JPEG or preview. Clip originals support byte ranges and `If-Range`. JPEG and preview return the same clip poster. Clip responses use `Cache-Control: private, no-cache` and a strong ETag. A matching `If-None-Match` returns 304 after the access checks. |
+| HEAD `/api/images/{id}/content` | Guest | Apply the same format, visibility, conditional request and range checks and return headers only. |
 | POST `/api/images/{id}/views` | Guest | Buffer an open of a readable item. Owner opens are ignored. Guest opens count toward total views only (204). |
 | GET `/api/images/{id}/views/daily` | Guest | Return new unique viewers per UTC date, including zero days. Defaults to 30 days or accepts an inclusive from/through range of up to 366 days. |
 | GET `/api/images/{id}/recommendations` | Guest | Page similar eligible media for a readable source. A source without an embedding returns 409. |
@@ -58,8 +59,8 @@ Lists that accept `includeVideos` default to still images. Set it on the first F
 |---|---|---|
 | GET `/api/admin/images/pending` | `images.reviewQueue` | Page items awaiting moderation. |
 | GET `/api/admin/images/hidden` | `images.reviewQueue` | Page soft-hidden items. |
-| GET `/api/admin/images/{id}/content` | `images.reviewQueue` or `images.readRestricted` | Serve review media. Queue-only access allows still previews and clip playback/posters for queue items. Restricted readers can also retrieve still originals and JPEGs. |
-| HEAD `/api/admin/images/{id}/content` | Same as review GET | Return review content headers under the same media and format checks. |
+| GET `/api/admin/images/{id}/content` | `images.reviewQueue` or `images.readRestricted` | Serve review media. Queue-only access allows still previews and clip playback/posters for queue items. Restricted readers can also retrieve still originals and JPEGs. Clips use the same ETag, revalidation and range behavior as gallery content, subject to review access checks. |
+| HEAD `/api/admin/images/{id}/content` | Same as review GET | Return review content headers under the same media, format, conditional request and range checks. |
 | PATCH `/api/admin/images/{id}/moderation` | `images.moderate` for status, `images.classifyAi` for AI usage | Update the authorized fields on an accessible, non-hidden item. Status writes require expectedStatus. Stale decisions return 409. Success returns a readable card or 204. |
 | GET `/api/admin/tags` | `tags.moderate` | Page global tags by moderation status, pending by default. |
 | PATCH `/api/admin/tags/{id}/moderation` | `tags.moderate` | Set a global tag's moderation status. Rejecting a tag removes its associations and records affected changes. |

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Application.Features.Images.GetImageContent;
 using Application.Features.Images.Views;
 using Entities.Exceptions;
@@ -6,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Net.Http.Headers;
 using Shared.DataTransferObjects;
 
 namespace GallerySiteBackend.Presentation;
@@ -85,11 +88,13 @@ public sealed class ImageController(IMediator mediator) : ControllerBase
     [EnableRateLimiting("guest-read")]
     [HttpGet("{id:int}/content")]
     [HttpHead("{id:int}/content")]
+    [PlaybackContent]
     public Task<IActionResult> GetContent(int id, [FromQuery] string format = "original",
         CancellationToken cancellationToken = default) => ReadContent(id, format, false, cancellationToken);
 
     [HttpGet("/api/admin/images/{id:int}/content")]
     [HttpHead("/api/admin/images/{id:int}/content")]
+    [PlaybackContent]
     [Authorize(Policy = "images.readReviewContent")]
     public Task<IActionResult> GetModerationContent(int id, [FromQuery] string format = "original",
         CancellationToken cancellationToken = default) => ReadContent(id, format, true, cancellationToken);
@@ -108,9 +113,22 @@ public sealed class ImageController(IMediator mediator) : ControllerBase
             return BadRequest("format must be 'original', 'jpeg', or 'preview'.");
 
         var content = await mediator.Send(new Command(id, contentFormat.Value, forModeration), cancellationToken);
-        Response.Headers.CacheControl = "private, no-store";
-        Response.Headers.Vary = "Authorization";
-        return File(content.Stream, content.ContentType, enableRangeProcessing: content.EnableRanges);
+        Response.Headers.Append(HeaderNames.Vary,
+            PlaybackCookie.IsPlaybackRequest(HttpContext) ? "Authorization, Cookie" : "Authorization");
+        var file = File(content.Stream, content.ContentType, enableRangeProcessing: content.EnableRanges);
+        if (content.VersionKey is { } key)
+        {
+            // Staging assigns a fresh immutable storage key to each video representation.
+            var version = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+            file.EntityTag = new EntityTagHeaderValue($"\"{version}\"");
+            Response.Headers.CacheControl = "private, no-cache";
+        }
+        else
+        {
+            Response.Headers.CacheControl = "private, no-store";
+        }
+
+        return file;
     }
 
     [AllowAnonymous]
