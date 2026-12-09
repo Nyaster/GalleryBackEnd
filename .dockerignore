@@ -5,6 +5,7 @@
 **/obj
 Data/
 secrets*.json
+**/secrets*.json
 *.user
 .env
 deploy/.env
