@@ -21,6 +21,40 @@ namespace GallerySiteIntegrationTests;
 
 public sealed class ImageReadRepositoryTests(PostgresFixture database) : IClassFixture<PostgresFixture>
 {
+    [Fact]
+    public async Task GallerySearch_NewestPagesByFirstImportOrUploadTime_WhileOldestUsesUploadTime()
+    {
+        var seed = await SeedAsync();
+        await using var context = database.CreateContext();
+        var latestUploadAt = await context.Images.Where(image => image.Id == seed.PublicIds[0])
+            .Select(image => image.UploadedAtUtc).SingleAsync();
+        var newScrape = new SelebusImage
+        {
+            Source = ImageSource.Scraped, ExternalMediaId = 124, UploadedAtUtc = latestUploadAt.AddYears(-1),
+            FirstImportedAtUtc = latestUploadAt, Visibility = ImageVisibility.Gallery,
+            ModerationStatus = ModerationStatus.Approved, StorageKey = "scraped/124.jpg", ContentType = "image/jpeg",
+            Width = 100, Height = 80
+        };
+        context.Images.Add(newScrape);
+        await context.SaveChangesAsync();
+
+        var repository = new AppImageRepository(context);
+        var visitor = new ImageViewer(seed.VisitorId, false);
+        var request = new SearchImageDto(null, PageSize: 1);
+        int[] expectedNewestIds = [newScrape.Id, .. seed.PublicIds];
+
+        for (var page = 1; page <= expectedNewestIds.Length; page++)
+        {
+            var result = await repository.SearchAsync(request with { Page = page }, visitor);
+            Assert.Equal(expectedNewestIds.Length, result.Total);
+            Assert.Equal(expectedNewestIds[page - 1], Assert.Single(result.Images).Id);
+        }
+
+        var oldest = await repository.SearchAsync(request with { Sort = ImageSort.Oldest, PageSize = expectedNewestIds.Length }, visitor);
+        Assert.Equal(expectedNewestIds.Length, oldest.Total);
+        Assert.Equal(new[] { newScrape.Id }.Concat(seed.PublicIds.Reverse()), oldest.Images.Select(image => image.Id));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -286,7 +286,8 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
                 .ThenByDescending(image => image.UploadedAtUtc),
             ImageSort.Random => query.OrderBy(image => PostgreSqlHashFunctions.HashInt4Extended(image.Id, randomSeed))
                 .ThenBy(image => image.Id),
-            _ => query.OrderByDescending(image => image.UploadedAtUtc).ThenByDescending(image => image.Id)
+            _ => query.OrderByDescending(image => image.FirstImportedAtUtc ?? image.UploadedAtUtc)
+                .ThenByDescending(image => image.Id)
         };
 
     private static IQueryable<AppImage> ApplyAiUsageFilter(IQueryable<AppImage> query,

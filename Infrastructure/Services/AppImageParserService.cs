@@ -171,6 +171,7 @@ public sealed class AppImageParserService(
                 Source = ImageSource.Scraped,
                 ExternalMediaId = candidate.MediaId,
                 UploadedAtUtc = candidate.UploadedAtUtc,
+                FirstImportedAtUtc = clock.GetUtcNow(),
                 Visibility = ImageVisibility.Gallery,
                 ModerationStatus = ModerationStatus.Approved,
                 AiUsage = AiUsageClassification.HumanMade,

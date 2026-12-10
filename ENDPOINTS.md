@@ -25,7 +25,7 @@ Lists that accept `includeVideos` default to still images. Set it on the first F
 
 | Method and route | Access | Behavior |
 |---|---|---|
-| GET `/api/images` | Guest | Page discoverable cards by kind, included/excluded tags, AI usage and sort. Random sort returns a seed for subsequent pages. |
+| GET `/api/images` | Guest | Page discoverable cards by kind, included/excluded tags, AI usage and sort. Newest uses the first import time for scraped images when recorded and the upload date otherwise. Random sort returns a seed for subsequent pages. |
 | POST `/api/images` | Member with upload access | Validate a multipart image, store it and return the created card and detail URL (201). |
 | POST `/api/videos` | Member with upload access | Stream and validate a multipart clip, generate its poster and return the created gallery card (201). Disabled uploads return 404. |
 | GET `/api/images/{id}` | Guest | Return a readable card with interaction totals and viewer-specific action flags. |

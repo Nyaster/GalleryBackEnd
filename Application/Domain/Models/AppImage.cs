@@ -12,6 +12,7 @@ public abstract class AppImage
     public int? UploadedById { get; set; }
     public AppUser? UploadedBy { get; set; }
     public DateTimeOffset UploadedAtUtc { get; set; }
+    public DateTimeOffset? FirstImportedAtUtc { get; set; }
     public ImageVisibility Visibility { get; set; }
     public ModerationStatus ModerationStatus { get; set; }
     public AiUsageClassification AiUsage { get; set; }

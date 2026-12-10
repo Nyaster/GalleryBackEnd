@@ -10,6 +10,7 @@ namespace GallerySiteIntegrationTests;
 public sealed class ScrapedImageTagSyncTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
     private static readonly DateTimeOffset SourceDate = new(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset FirstImportDate = SourceDate.AddDays(1);
 
     [Fact]
     public async Task SyncKeepsLocalTagsAndOnlyRemovesPlaceholderWhenARealTagIsAvailable()
@@ -68,8 +69,10 @@ public sealed class ScrapedImageTagSyncTests(PostgresFixture fixture) : IClassFi
         Assert.Equal(status == ImageTagChangeStatus.Approved ? "before" : "after",
             Assert.Single(await TagsAsync(image.Id)));
         await using var database = fixture.CreateContext();
-        Assert.Equal(SourceDate,
-            await database.Images.Where(row => row.Id == image.Id).Select(row => row.UploadedAtUtc).SingleAsync());
+        var timestamps = await database.Images.Where(row => row.Id == image.Id)
+            .Select(row => new { row.UploadedAtUtc, row.FirstImportedAtUtc }).SingleAsync();
+        Assert.Equal(SourceDate, timestamps.UploadedAtUtc);
+        Assert.Equal(FirstImportDate, timestamps.FirstImportedAtUtc);
         Assert.False(await database.Tags.AnyAsync(tag => tag.Name == "unrelated"));
     }
 
@@ -132,7 +135,7 @@ public sealed class ScrapedImageTagSyncTests(PostgresFixture fixture) : IClassFi
         var image = new SelebusImage
         {
             Source = ImageSource.Scraped, StorageKey = $"test/{Guid.NewGuid():N}", ContentType = "image/jpeg",
-            UploadedAtUtc = SourceDate.AddDays(-1),
+            UploadedAtUtc = SourceDate.AddDays(-1), FirstImportedAtUtc = FirstImportDate,
             Tags = await new AppImageRepository(database).GetOrCreateTagsAsync(tags, SourceDate)
         };
         if (change is not null) image.TagChanges.Add(change);

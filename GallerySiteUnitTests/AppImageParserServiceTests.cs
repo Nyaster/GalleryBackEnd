@@ -86,9 +86,11 @@ public sealed class AppImageParserServiceTests
                 return saved ? Task.CompletedTask : Task.FromException(new IOException("Save failed."));
             });
         await using var services = new ServiceCollection().AddSingleton(repositories.Object).BuildServiceProvider();
+        var importedAt = new DateTimeOffset(2026, 8, 24, 12, 0, 0, TimeSpan.Zero);
+        var clock = Mock.Of<TimeProvider>(provider => provider.GetUtcNow() == importedAt);
         var parser = new AppImageParserService(repositories.Object, services.GetRequiredService<IServiceScopeFactory>(),
             files.Stager,
-            Options.Create(new ParserSettings()), TimeProvider.System, NullLogger<AppImageParserService>.Instance);
+            Options.Create(new ParserSettings()), clock, NullLogger<AppImageParserService>.Instance);
         var candidateType = typeof(AppImageParserService).GetNestedType("ScrapedCandidate", BindingFlags.NonPublic)!;
         var uploadedAt = new DateTimeOffset(2026, 7, 13, 0, 0, 0, TimeSpan.Zero);
         var candidate = Activator.CreateInstance(candidateType,
@@ -107,6 +109,7 @@ public sealed class AppImageParserServiceTests
         Assert.Equal(ImageSource.Scraped, addedImage.Source);
         Assert.Equal(123, addedImage.ExternalMediaId);
         Assert.Equal(uploadedAt, addedImage.UploadedAtUtc);
+        Assert.Equal(importedAt, addedImage.FirstImportedAtUtc);
         Assert.Equal(ImageVisibility.Gallery, addedImage.Visibility);
         Assert.Equal(ModerationStatus.Approved, addedImage.ModerationStatus);
         Assert.Equal(AiUsageClassification.HumanMade, addedImage.AiUsage);

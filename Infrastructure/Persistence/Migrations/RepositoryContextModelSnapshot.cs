@@ -196,6 +196,9 @@ namespace Repository.Migrations
                     b.Property<int?>("ExternalMediaId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("FirstImportedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Height")
                         .HasColumnType("integer");
 
