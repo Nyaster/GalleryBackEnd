@@ -9,6 +9,10 @@ Start with the [project map](PROJECT_MAP.md) to find the code and tests for a fe
 3. **Coordinate edits.** Run independent assignments in parallel. When one agent needs another's contract or result, settle that dependency first. Give shared files a single editor.
 4. **Integrate and verify.** Each worker reports its changes, checks and open questions. Astra reviews the combined diff, resolves conflicts, verifies the result against the request and checks whether the project map or endpoint chart needs an update.
 
+## Commit messages
+
+When asked to commit, always use Conventional Commits. Write the subject as `type(scope): description` or `type: description` when a scope is unnecessary.
+
 ## Maintain the current implementation record
 
 - When a change affects project structure, feature ownership, background work, or a critical implementation decision, update the affected entry in PROJECT_MAP.md in the same change. Give the source location and the consequence a future editor needs to preserve.

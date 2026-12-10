@@ -12,6 +12,6 @@ public sealed class Handler(IVideoStager stager, GalleryUploadWriter writer) : I
         GalleryUploadWriter.ValidateAiUsage(request.AiUsage);
         await using var staged = await stager.StageAsync(request.TemporaryPath, cancellationToken);
         return await writer.PublishAsync(staged, request.Tags, request.IsPrivate,
-            request.AiUsage, cancellationToken);
+            request.AiUsage, cancellationToken, request.Author);
     }
 }

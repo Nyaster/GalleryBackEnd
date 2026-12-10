@@ -145,13 +145,17 @@ public sealed class VideoUploadApiTests(PostgresFixture database) : IClassFixtur
         {
             { new ByteArrayContent(bytes), "videoFile", "clip.bin" },
             { new StringContent("HumanMade"), "aiUsage" },
-            { new StringContent("true"), "isPrivate" }
+            { new StringContent("true"), "isPrivate" },
+            { new StringContent("clip artist"), "author" }
         };
         using var response = await uploader.PostAsync("/api/videos", form);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var card = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Video", card.GetProperty("mediaType").GetString());
         var id = card.GetProperty("id").GetInt32();
+        Assert.Equal("author:clip artist", card.GetProperty("pendingTags").EnumerateArray().Single().GetString());
+        Assert.Equal(owner.Response.User.Id, await db.Images.Where(row => row.Id == id)
+            .Select(row => row.UploadedById).SingleAsync());
         var original = card.GetProperty("playbackUrl").GetString()!;
         using var originalResponse = await uploader.GetAsync(original);
         Assert.Equal(HttpStatusCode.OK, originalResponse.StatusCode);

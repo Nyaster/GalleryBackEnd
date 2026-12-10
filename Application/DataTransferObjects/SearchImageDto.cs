@@ -11,7 +11,8 @@ public sealed record SearchImageDto(
     IReadOnlyList<AiUsageClassification>? AiUsage = null,
     string? RandomSeed = null,
     IReadOnlyList<string>? ExcludedTags = null,
-    bool IncludeVideos = false);
+    bool IncludeVideos = false,
+    string? Author = null);
 
 public enum ImageKind { All, Official, Fan }
 public enum ImageSort { Newest, Oldest, MediaId, Random }

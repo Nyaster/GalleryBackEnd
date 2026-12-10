@@ -22,6 +22,7 @@ internal sealed class VideoMultipartReader(IImageStorage storage, ILogger logger
         var tags = new List<string>();
         bool? isPrivate = null;
         AiUsageClassification? aiUsage = null;
+        string? author = null;
         var sectionCount = 0;
         try
         {
@@ -48,6 +49,9 @@ internal sealed class VideoMultipartReader(IImageStorage storage, ILogger logger
                     case "tags":
                         tags.Add(value);
                         break;
+                    case "author" when author is null:
+                        author = value;
+                        break;
                     case "isprivate" when isPrivate is null && bool.TryParse(value, out var parsed):
                         isPrivate = parsed;
                         break;
@@ -71,7 +75,7 @@ internal sealed class VideoMultipartReader(IImageStorage storage, ILogger logger
         }
 
         if (temporaryPath is null) throw Invalid("A videoFile is required.");
-        return new Command(temporaryPath, tags, isPrivate ?? false, aiUsage ?? AiUsageClassification.Unknown);
+        return new Command(temporaryPath, tags, isPrivate ?? false, aiUsage ?? AiUsageClassification.Unknown, author);
     }
 
     private static ImageUploadValidationError Invalid(string message) => new(message);

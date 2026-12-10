@@ -68,6 +68,39 @@ public sealed partial class GuestBrowsingApiTests(PostgresFixture database) : IC
     }
 
     [Fact]
+    public async Task GuestDiscovery_AuthorMatchesApprovedCreditWithinGalleryVisibility()
+    {
+        var seed = await SeedAsync();
+        await using var context = database.CreateContext();
+        var credit = new ImageTag
+        {
+            Name = "author:River Stone", NormalizedName = "author:river stone",
+            ModerationStatus = TagModerationStatus.Approved, CreatedAtUtc = seed.Clock.GetUtcNow()
+        };
+        var images = await context.Images.Include(image => image.Tags)
+            .Where(image => image.Id == seed.EligibleIds[0] || image.Id == seed.DeniedIds[0]).ToListAsync();
+        foreach (var image in images)
+            image.Tags.Add(credit);
+        await context.SaveChangesAsync();
+
+        await using var app = new ApiFactory(database, seed.Clock);
+        using var client = app.Client();
+        const string search = "/api/images?author=%20RIVER%20STONE%20";
+        var result = await ReadAsync<PageableImagesDto>(client, search + "&tags=guest-topic&pageSize=1");
+        Assert.Equal(1, result.Total);
+        var imageWithCredit = Assert.Single(result.Images);
+        Assert.Equal(seed.EligibleIds[0], imageWithCredit.Id);
+        Assert.Equal("River Stone", Assert.Single(imageWithCredit.Authors));
+        Assert.Equal(1, (await ReadAsync<PageableImagesDto>(client, search)).Total);
+        Assert.Equal(0, (await ReadAsync<PageableImagesDto>(client, search + "&aiUsage=AiGenerated")).Total);
+        Assert.Equal(0, (await ReadAsync<PageableImagesDto>(client, "/api/images?author=River")).Total);
+
+        credit.ModerationStatus = TagModerationStatus.Pending;
+        await context.SaveChangesAsync();
+        Assert.Equal(0, (await ReadAsync<PageableImagesDto>(client, search)).Total);
+    }
+
+    [Fact]
     public async Task GuestImageReads_Eligibility_AppliesToDetailsFilesCommentsAndRecommendations()
     {
         var seed = await SeedAsync();

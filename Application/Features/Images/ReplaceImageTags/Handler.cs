@@ -22,7 +22,8 @@ public sealed class Handler(IRepositoryManager repositories, IUserContext curren
         if (await repositories.ImageTagChanges.GetPendingForImageAsync(image.Id, cancellationToken) is not null)
             throw new Base409ConflictException("This image already has a pending tag change.");
 
-        var tags = await repositories.AppImage.GetOrCreateTagsAsync(request.Request.Tags ?? [], clock.GetUtcNow(),
+        var requestedTags = AuthorCredit.WithAuthor(request.Request.Tags ?? [], request.Request.Author);
+        var tags = await repositories.AppImage.GetOrCreateTagsAsync(requestedTags, clock.GetUtcNow(),
             cancellationToken);
         if (tags.Any(tag => tag.ModerationStatus == TagModerationStatus.Rejected))
             throw new Base400BadRequestException("Rejected tags cannot be used.");

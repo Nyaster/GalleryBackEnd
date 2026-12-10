@@ -21,13 +21,15 @@ Routes are relative to the API host. **Guest** means the caller may omit credent
 
 ## Gallery, interactions and feeds
 
+Cards expose approved author names in `authors`. An explicit nonblank `author` replaces author tags in the submitted set and counts toward the 20-tag limit. For example, `GET /api/images?author=Ren&tags=portrait` returns portraits credited to Ren.
+
 Lists that accept `includeVideos` default to still images. Set it on the first For Me request only. Image detail and content use the same media ID for stills and clips. For signed-in native playback, add `playback=1` to the supplied playback URL. On gallery and moderation content GET and HEAD, this requires a valid bearer or playback cookie and returns 401 when both are absent. An explicit Authorization header takes precedence. Ordinary content URLs ignore the cookie. Each range request checks current access.
 
 | Method and route | Access | Behavior |
 |---|---|---|
-| GET `/api/images` | Guest | Page discoverable cards by kind, included/excluded tags, AI usage and sort. Newest uses the first import time for scraped images when recorded and the upload date otherwise. Random sort returns a seed for subsequent pages. |
-| POST `/api/images` | Member with upload access | Validate a multipart image, store it and return the created card and detail URL (201). |
-| POST `/api/videos` | Member with upload access | Stream and validate a multipart clip, generate its poster and return the created gallery card (201). Disabled uploads return 404. |
+| GET `/api/images` | Guest | Page discoverable cards by kind, included/excluded tags, exact approved author name (`author`, case-insensitive), AI usage and sort. Newest uses the first import time for scraped images when recorded and the upload date otherwise. Random sort returns a seed for subsequent pages. |
+| POST `/api/images` | Member with upload access | Validate a multipart image with optional `author` credit, store it and return the created card and detail URL (201). |
+| POST `/api/videos` | Member with upload access | Stream and validate a multipart clip with optional `author` credit, generate its poster and return the created gallery card (201). Disabled uploads return 404. |
 | GET `/api/images/{id}` | Guest | Return a readable card with interaction totals and viewer-specific action flags. |
 | GET `/api/images/{id}/content` | Guest | Serve the original, JPEG or preview. Clip originals support byte ranges and `If-Range`. JPEG and preview return the same clip poster. Clip responses use `Cache-Control: private, no-cache` and a strong ETag. A matching `If-None-Match` returns 304 after the access checks. |
 | HEAD `/api/images/{id}/content` | Guest | Apply the same format, visibility, conditional request and range checks and return headers only. |
@@ -35,7 +37,7 @@ Lists that accept `includeVideos` default to still images. Set it on the first F
 | GET `/api/images/{id}/views/daily` | Guest | Return new unique viewers per UTC date, including zero days. Defaults to 30 days or accepts an inclusive from/through range of up to 366 days. |
 | GET `/api/images/{id}/recommendations` | Guest | Page similar eligible media for a readable source. A source without an embedding returns 409. |
 | GET `/api/images/for-me` | Member | Start a personalized feed or continue with its protected cursor. Resending filters or page size with the cursor returns 400. |
-| PUT `/api/images/{id}/tags` | Owner or `imageTags.editAny` | Submit a full replacement. Direct edits and eligible owner bypasses apply immediately (200). Otherwise queue one pending proposal (202). |
+| PUT `/api/images/{id}/tags` | Owner or `imageTags.editAny` | Submit a full replacement with an optional `author` credit. Direct edits and eligible owner bypasses apply immediately (200). Otherwise queue one pending proposal (202). |
 | GET `/api/images/{id}/tag-changes` | Owner or `imageTags.review` | Page the image's tag change and review history. |
 | DELETE `/api/images/{id}` | Owner or `images.hideAny` | Soft-hide the item by recording its deletion time (204). |
 | POST `/api/images/{id}/restore` | Owner or `images.restoreAny` | Restore an accessible hidden item to pending review. Return a readable card (200) or an empty success (204). |

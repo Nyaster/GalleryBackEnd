@@ -141,10 +141,11 @@ public sealed class ImageController(IMediator mediator) : ControllerBase
         [FromQuery] string? randomSeed = null,
         [FromQuery] List<string>? excludedTags = null,
         CancellationToken cancellationToken = default,
-        [FromQuery] bool includeVideos = false)
+        [FromQuery] bool includeVideos = false,
+        [FromQuery] string? author = null)
         => Ok(await mediator.Send(new Application.Features.Images.GetImageBySearch.Command(
                 new SearchImageDto(tags, kind, sort, page, pageSize, AiUsageFilterParser.Parse(aiUsage), randomSeed,
-                    excludedTags, includeVideos)),
+                    excludedTags, includeVideos, author)),
             cancellationToken));
 
     [AllowAnonymous]

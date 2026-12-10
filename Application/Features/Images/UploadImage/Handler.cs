@@ -24,6 +24,6 @@ public sealed class Handler(
         await using var source = file.OpenReadStream();
         await using var staged = await stager.StageAsync(source, "uploads/", cancellationToken);
         return await writer.PublishAsync(staged, request.Request.Tags, request.Request.IsPrivate,
-            request.Request.AiUsage, cancellationToken);
+            request.Request.AiUsage, cancellationToken, request.Request.Author);
     }
 }

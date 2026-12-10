@@ -4,5 +4,9 @@ using Shared.DataTransferObjects;
 
 namespace Application.Features.Videos.UploadVideo;
 
-public sealed record Command(string TemporaryPath, IReadOnlyList<string> Tags,
-    bool IsPrivate, AiUsageClassification AiUsage) : IRequest<AppImageDto>;
+public sealed record Command(
+    string TemporaryPath,
+    IReadOnlyList<string> Tags,
+    bool IsPrivate,
+    AiUsageClassification AiUsage,
+    string? Author = null) : IRequest<AppImageDto>;

@@ -27,6 +27,7 @@ public sealed record AppImageDto(
     bool CanViewTagHistory = false)
 {
     public MediaType MediaType { get; init; }
+    public IReadOnlyList<string> Authors => Application.Helpers.AuthorCredit.Names(Tags);
     public string ThumbnailUrl => ContentUrl + "?format=preview";
     public string? PlaybackUrl => MediaType == MediaType.Video ? ContentUrl : null;
 

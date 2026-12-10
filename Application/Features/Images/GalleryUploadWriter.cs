@@ -39,7 +39,7 @@ public sealed class GalleryUploadWriter(
     }
 
     public async Task<AppImageDto> PublishAsync(IStagedImage staged, IEnumerable<string> requestedTags,
-        bool isPrivate, AiUsageClassification aiUsage, CancellationToken cancellationToken)
+        bool isPrivate, AiUsageClassification aiUsage, CancellationToken cancellationToken, string? author = null)
     {
         UserMadeImage image;
         // Keep the tag status check and link writes atomic with global tag moderation.
@@ -52,7 +52,8 @@ public sealed class GalleryUploadWriter(
                 access.Permissions.Contains(AccessPermission.UploadsBypassRestrictions),
                 cancellationToken);
             var now = clock.GetUtcNow();
-            var tags = await repositories.AppImage.GetOrCreateTagsAsync(requestedTags, now, cancellationToken);
+            var tags = await repositories.AppImage.GetOrCreateTagsAsync(
+                AuthorCredit.WithAuthor(requestedTags, author), now, cancellationToken);
             if (tags.Any(tag => tag.ModerationStatus == TagModerationStatus.Rejected))
                 throw new Base400BadRequestException("Rejected tags cannot be used.");
             image = new UserMadeImage

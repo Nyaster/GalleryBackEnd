@@ -12,7 +12,7 @@ namespace GallerySiteIntegrationTests;
 public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixture<PostgresFixture>
 {
     [Fact]
-    public async Task Upload_WithRepeatedTagFields_PersistsExistingAndNewTags()
+    public async Task Upload_WithRepeatedTagFieldsAndAuthor_PreservesUploaderAndTagModeration()
     {
         var clock = new TestClock();
         await using var context = database.CreateContext();
@@ -38,18 +38,34 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
             { new ByteArrayContent(png.ToArray()), "imageFile", "image.png" },
             { new StringContent("HumanMade"), "aiUsage" },
             { new StringContent("portrait"), "tags" },
-            { new StringContent("summer"), "tags" }
+            { new StringContent("summer"), "tags" },
+            { new StringContent("  sample artist  "), "author" }
         };
 
         using var response = await client.PostAsync("/api/images", form);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var image = await response.Content.ReadFromJsonAsync<JsonElement>();
         var id = image.GetProperty("id").GetInt32();
-        var savedTags = await context.Images.Where(row => row.Id == id)
-            .SelectMany(row => row.Tags).OrderBy(tag => tag.Name).Select(tag => tag.Name).ToListAsync();
-        Assert.Equal(["portrait", "summer"], savedTags);
+        var saved = await context.Images.Include(row => row.Tags).SingleAsync(row => row.Id == id);
+        Assert.Equal(session.Response.User.Id, saved.UploadedById);
+        Assert.Equal(ModerationStatus.Pending, saved.ModerationStatus);
+        Assert.Equal(["author:sample artist", "portrait", "summer"], saved.Tags.Select(tag => tag.Name).Order());
         Assert.Equal("portrait", image.GetProperty("tags").EnumerateArray().Single().GetString());
-        Assert.Equal("summer", image.GetProperty("pendingTags").EnumerateArray().Single().GetString());
+        Assert.Equal(["author:sample artist", "summer"],
+            image.GetProperty("pendingTags").EnumerateArray().Select(tag => tag.GetString()).Order());
+        Assert.Empty(image.GetProperty("authors").EnumerateArray());
+
+        using var tooManyTags = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(png.ToArray()), "imageFile", "image.png" },
+            { new StringContent("HumanMade"), "aiUsage" },
+            { new StringContent("sample artist"), "author" }
+        };
+        for (var index = 0; index < 20; index++)
+            tooManyTags.Add(new StringContent($"topic-{index}"), "tags");
+        using var denied = await client.PostAsync("/api/images", tooManyTags);
+        Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
+        Assert.Equal(1, await context.Images.CountAsync(row => row.UploadedById == session.Response.User.Id));
     }
 
     [Fact]
@@ -95,6 +111,7 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
         var image = await accepted.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Approved", image.GetProperty("moderationStatus").GetString());
         Assert.Equal("Private", image.GetProperty("visibility").GetString());
+        Assert.Empty(image.GetProperty("authors").EnumerateArray());
         var tagsPath = $"/api/images/{image.GetProperty("id").GetInt32()}/tags";
         using var edit = await contributor.PutAsJsonAsync(tagsPath, new { tags = new[] { "trustedtag" } });
         Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
@@ -102,6 +119,13 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
         Assert.Equal("Approved", applied.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, applied.GetProperty("reviewedByUserId").ValueKind);
         Assert.Equal(TagModerationStatus.Pending, (await context.Tags.SingleAsync(t => t.Name == "trustedtag")).ModerationStatus);
+
+        using var replaceAuthor = await contributor.PutAsJsonAsync(tagsPath,
+            new { tags = new[] { "trustedtag", "author:old credit" }, author = "new credit" });
+        Assert.Equal(HttpStatusCode.OK, replaceAuthor.StatusCode);
+        var credited = await replaceAuthor.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(["author:new credit", "trustedtag"],
+            credited.GetProperty("proposedTags").EnumerateArray().Select(tag => tag.GetString()).Order());
 
         (await manager.PutAsJsonAsync(accountPath, new { roleIds = Array.Empty<int>() })).EnsureSuccessStatusCode();
         using var proposal = await contributor.PutAsJsonAsync(tagsPath, new { tags = new[] { "afterrevocation" } });

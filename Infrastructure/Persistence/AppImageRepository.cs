@@ -1,3 +1,4 @@
+using Application.Helpers;
 using Contracts;
 using Entities.Exceptions;
 using Entities.Models;
@@ -64,7 +65,7 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
         };
         query = ApplyAiUsageFilter(query, request.AiUsage);
 
-        query = ApplyTagFilters(query, request.Tags, request.ExcludedTags);
+        query = ApplyTagFilters(query, request.Tags, request.ExcludedTags, request.Author);
 
         query = ApplySort(query, request.Sort, randomSeed);
         var total = await query.CountAsync(cancellationToken);
@@ -300,10 +301,12 @@ public sealed class AppImageRepository(RepositoryContext context) : IAppImageRep
     }
 
     internal static IQueryable<AppImage> ApplyTagFilters(IQueryable<AppImage> query,
-        IReadOnlyList<string>? tags, IReadOnlyList<string>? excludedTags)
+        IReadOnlyList<string>? tags, IReadOnlyList<string>? excludedTags, string? author = null)
     {
         var normalizedTags = NormalizeTags(tags);
         var normalizedExcludedTags = NormalizeTags(excludedTags);
+        if (!string.IsNullOrWhiteSpace(author))
+            normalizedTags.Add(NormalizeTag(AuthorCredit.ToTag(author)));
 
         if (normalizedTags.Count > 0)
             query = query.Where(image => normalizedTags.All(tag => image.Tags.Any(imageTag =>
