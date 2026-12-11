@@ -116,17 +116,10 @@ public sealed class ImageController(IMediator mediator) : ControllerBase
         Response.Headers.Append(HeaderNames.Vary,
             PlaybackCookie.IsPlaybackRequest(HttpContext) ? "Authorization, Cookie" : "Authorization");
         var file = File(content.Stream, content.ContentType, enableRangeProcessing: content.EnableRanges);
-        if (content.VersionKey is { } key)
-        {
-            // Staging assigns a fresh immutable storage key to each video representation.
-            var version = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-            file.EntityTag = new EntityTagHeaderValue($"\"{version}\"");
-            Response.Headers.CacheControl = "private, no-cache";
-        }
-        else
-        {
-            Response.Headers.CacheControl = "private, no-store";
-        }
+        var version = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content.VersionKey)));
+        // Regenerated derivatives can be visually equivalent without being byte-identical.
+        file.EntityTag = new EntityTagHeaderValue($"\"{version}\"", isWeak: content.IsDerivative);
+        Response.Headers.CacheControl = "private, no-cache";
 
         return file;
     }

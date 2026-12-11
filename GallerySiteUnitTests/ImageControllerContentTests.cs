@@ -14,14 +14,16 @@ public sealed class ImageControllerContentTests
     {
         var mediator = new Mock<IMediator>();
         mediator.Setup(service => service.Send(It.IsAny<Command>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ImageContent(new MemoryStream([1, 2, 3]), "image/jpeg"));
+            .ReturnsAsync(new ImageContent(new MemoryStream([1, 2, 3]), "image/jpeg", "source:preview",
+                IsDerivative: true));
         var controller = Controller(mediator.Object);
 
         var result = await controller.GetContent(42, "preview");
 
         var file = Assert.IsType<FileStreamResult>(result);
         Assert.Equal("image/jpeg", file.ContentType);
-        Assert.Equal("private, no-store", controller.Response.Headers.CacheControl);
+        Assert.True(file.EntityTag?.IsWeak);
+        Assert.Equal("private, no-cache", controller.Response.Headers.CacheControl);
         mediator.Verify(service => service.Send(It.Is<Command>(command =>
                 command.Id == 42 && command.Format == ImageContentFormat.Preview), It.IsAny<CancellationToken>()),
             Times.Once);

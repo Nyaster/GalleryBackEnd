@@ -120,7 +120,10 @@ public sealed partial class GuestBrowsingApiTests(PostgresFixture database) : IC
             using var response = await client.GetAsync($"/api/images/{id}/content?format={format}");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.NotEmpty(await response.Content.ReadAsByteArrayAsync());
-            Assert.True(response.Headers.CacheControl?.NoStore);
+            Assert.True(response.Headers.CacheControl?.Private);
+            Assert.True(response.Headers.CacheControl?.NoCache);
+            Assert.False(response.Headers.CacheControl?.NoStore);
+            Assert.NotNull(response.Headers.ETag);
         }
 
         foreach (var deniedId in seed.DeniedIds.Append(int.MaxValue))
@@ -209,7 +212,10 @@ public sealed partial class GuestBrowsingApiTests(PostgresFixture database) : IC
         var imagePath = $"/api/images/{first.Id}";
         using var warm = await viewer.GetAsync(imagePath + "/content?format=preview");
         Assert.Equal(HttpStatusCode.OK, warm.StatusCode);
-        Assert.True(warm.Headers.CacheControl?.NoStore);
+        Assert.True(warm.Headers.CacheControl?.Private);
+        Assert.True(warm.Headers.CacheControl?.NoCache);
+        Assert.False(warm.Headers.CacheControl?.NoStore);
+        var previewTag = Assert.IsType<EntityTagHeaderValue>(warm.Headers.ETag);
         var topicId = first.Tags.Single(tag => tag.NormalizedName == "guest-topic").Id;
         using var rule = await admin.PostAsJsonAsync("/api/admin/content-visibility-rules",
             new { tagIds = new[] { topicId, extra.Id } });
@@ -239,8 +245,10 @@ public sealed partial class GuestBrowsingApiTests(PostgresFixture database) : IC
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(imagePath)).StatusCode);
         using var disable = await viewer.PutAsJsonAsync(settings, new { displayAllContent = false });
         disable.EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.NotFound,
-            (await viewer.GetAsync(imagePath + "/content?format=preview")).StatusCode);
+        using var conditionalPreview = new HttpRequestMessage(HttpMethod.Get, imagePath + "/content?format=preview");
+        conditionalPreview.Headers.IfNoneMatch.Add(previewTag);
+        using var denied = await viewer.SendAsync(conditionalPreview);
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
     }
 
     [Fact]

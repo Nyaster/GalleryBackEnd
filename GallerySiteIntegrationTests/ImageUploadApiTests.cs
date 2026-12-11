@@ -12,6 +12,70 @@ namespace GallerySiteIntegrationTests;
 public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixture<PostgresFixture>
 {
     [Fact]
+    public async Task StillContent_RevalidatesEachFormatAfterCheckingAccess()
+    {
+        var clock = new TestClock();
+        await using var context = database.CreateContext();
+        var auth = database.Authentication(context, clock);
+        var owner = await auth.RegisterAsync(new("stillcacheowner", "strong-test-password"));
+        var admin = await auth.RegisterAsync(new("stillcacheadmin", "strong-test-password"));
+        context.AccountRoles.Add(new AccountRole { UserId = admin.Response.User.Id, RoleId = AccessRole.AdminId });
+        await context.SaveChangesAsync();
+        await context.AppUsers.Where(user => user.Id == owner.Response.User.Id)
+            .ExecuteUpdateAsync(update => update.SetProperty(user => user.CanUploadImages, true));
+
+        await using var app = new ApiFactory(database, clock);
+        using var ownerClient = app.Client();
+        ownerClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", owner.Response.AccessToken);
+        using var staff = app.Client();
+        staff.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin.Response.AccessToken);
+        using var guest = app.Client();
+        using var upload = await UploadPrivateImage(ownerClient);
+        Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
+        var image = await upload.Content.ReadFromJsonAsync<JsonElement>();
+        var id = image.GetProperty("id").GetInt32();
+
+        foreach (var (client, path) in new[]
+                 {
+                     (ownerClient, $"/api/images/{id}/content"),
+                     (staff, $"/api/admin/images/{id}/content")
+                 })
+        {
+            var tags = new HashSet<string>();
+            foreach (var (format, mimeType) in new[]
+                     {
+                         ("original", "image/png"), ("jpeg", "image/jpeg"), ("preview", "image/jpeg")
+                     })
+            {
+                var contentPath = $"{path}?format={format}";
+                using var response = await client.GetAsync(contentPath);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Equal(mimeType, response.Content.Headers.ContentType?.MediaType);
+                Assert.NotEmpty(await response.Content.ReadAsByteArrayAsync());
+                var tag = AssertStillContentCacheHeaders(response);
+                Assert.True(tags.Add(tag.Tag), $"{format} reused another format's ETag.");
+
+                foreach (var method in new[] { HttpMethod.Get, HttpMethod.Head })
+                {
+                    using var conditional = new HttpRequestMessage(method, contentPath);
+                    conditional.Headers.IfNoneMatch.Add(new EntityTagHeaderValue(tag.Tag, isWeak: true));
+                    using var unchanged = await client.SendAsync(conditional);
+                    Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
+                    Assert.Equal(tag, AssertStillContentCacheHeaders(unchanged));
+                    Assert.Empty(await unchanged.Content.ReadAsByteArrayAsync());
+                }
+
+                using var guestRequest = new HttpRequestMessage(HttpMethod.Get, contentPath);
+                guestRequest.Headers.IfNoneMatch.Add(tag);
+                using var denied = await guest.SendAsync(guestRequest);
+                Assert.Equal(client == staff ? HttpStatusCode.Unauthorized : HttpStatusCode.NotFound,
+                    denied.StatusCode);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Upload_WithRepeatedTagFieldsAndAuthor_PreservesUploaderAndTagModeration()
     {
         const string description = "Blue portrait 🎨\nPainted in summer.";
@@ -145,6 +209,16 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
         var ordinaryImage = await ordinary.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Pending", ordinaryImage.GetProperty("moderationStatus").GetString());
         Assert.Equal(JsonValueKind.Null, ordinaryImage.GetProperty("description").ValueKind);
+    }
+
+    private static EntityTagHeaderValue AssertStillContentCacheHeaders(HttpResponseMessage response)
+    {
+        var cacheControl = Assert.IsType<CacheControlHeaderValue>(response.Headers.CacheControl);
+        Assert.True(cacheControl.Private);
+        Assert.True(cacheControl.NoCache);
+        Assert.False(cacheControl.NoStore);
+        Assert.Contains("Authorization", response.Headers.Vary);
+        return Assert.IsType<EntityTagHeaderValue>(response.Headers.ETag);
     }
 
     private static async Task<HttpResponseMessage> UploadPrivateImage(HttpClient client, string? description = null)

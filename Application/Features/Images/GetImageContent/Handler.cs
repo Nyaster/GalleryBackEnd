@@ -49,30 +49,37 @@ public sealed class Handler(
                 ? image.StorageKey
                 : image.PosterKey ?? throw new InvalidOperationException("Video poster is unavailable.");
             return new ImageContent(await storage.OpenReadAsync(storageKey, cancellationToken),
-                original ? image.ContentType : "image/jpeg", EnableRanges: original, VersionKey: storageKey);
+                original ? image.ContentType : "image/jpeg", storageKey, EnableRanges: original);
         }
+
+        if (request.Format == ImageContentFormat.Original ||
+            (request.Format == ImageContentFormat.Jpeg &&
+             string.Equals(image.ContentType, "image/jpeg", StringComparison.OrdinalIgnoreCase)))
+            return new ImageContent(await storage.OpenReadAsync(image.StorageKey, cancellationToken),
+                image.ContentType, image.StorageKey);
 
         return request.Format switch
         {
-            ImageContentFormat.Original => new ImageContent(
-                await storage.OpenReadAsync(image.StorageKey, cancellationToken), image.ContentType),
-            ImageContentFormat.Jpeg when string.Equals(image.ContentType, "image/jpeg",
-                    StringComparison.OrdinalIgnoreCase) =>
-                new ImageContent(await storage.OpenReadAsync(image.StorageKey, cancellationToken), image.ContentType),
-            ImageContentFormat.Jpeg => new ImageContent(
-                await derivativeCache.GetOrCreateAsync(image.StorageKey, ImageDerivativeVariants.JpegV1,
-                    processor.ConvertToJpegAsync, cancellationToken), "image/jpeg"),
-            ImageContentFormat.Preview => new ImageContent(
-                await derivativeCache.GetOrCreateAsync(image.StorageKey, ImageDerivativeVariants.PreviewJpeg768V1,
-                    processor.CreatePreviewJpegAsync, cancellationToken), "image/jpeg"),
+            ImageContentFormat.Jpeg => await GetDerivativeAsync(ImageDerivativeVariants.JpegV1,
+                processor.ConvertToJpegAsync),
+            ImageContentFormat.Preview => await GetDerivativeAsync(ImageDerivativeVariants.PreviewJpeg768V1,
+                processor.CreatePreviewJpegAsync),
             _ => throw new ArgumentOutOfRangeException(nameof(request), request.Format,
                 "Unsupported image content format.")
         };
+
+        async Task<ImageContent> GetDerivativeAsync(ImageDerivativeVariant variant,
+            Func<Stream, CancellationToken, Task<Stream>> convert)
+        {
+            var stream = await derivativeCache.GetOrCreateAsync(image.StorageKey, variant, convert, cancellationToken);
+            return new ImageContent(stream, "image/jpeg", $"{image.StorageKey}:{variant.CacheKey}", IsDerivative: true);
+        }
     }
 }
 
 public sealed record ImageContent(
     Stream Stream,
     string ContentType,
+    string VersionKey,
     bool EnableRanges = false,
-    string? VersionKey = null);
+    bool IsDerivative = false);

@@ -33,7 +33,7 @@ Lists that accept `includeVideos` default to still images. Set it on the first F
 | POST `/api/images` | Member with upload access | Validate a multipart image with optional `author` credit and plain-text `description`, store it and return the created card and detail URL (201). |
 | POST `/api/videos` | Member with upload access | Stream and validate a multipart clip with optional `author` credit and plain-text `description`, generate its poster and return the created gallery card (201). Disabled uploads return 404. |
 | GET `/api/images/{id}` | Guest | Return a readable card with interaction totals and viewer-specific action flags. |
-| GET `/api/images/{id}/content` | Guest | Serve the original, JPEG or preview. Clip originals support byte ranges and `If-Range`. JPEG and preview return the same clip poster. Clip responses use `Cache-Control: private, no-cache` and a strong ETag. A matching `If-None-Match` returns 304 after the access checks. |
+| GET `/api/images/{id}/content` | Guest | Serve the original, JPEG or preview. Clip originals support byte ranges and `If-Range`. JPEG and preview return the same clip poster. All formats use `Cache-Control: private, no-cache` with strong ETags for stored originals and clip posters and weak ETags for generated stills. A matching `If-None-Match` returns 304 after the access checks. |
 | HEAD `/api/images/{id}/content` | Guest | Apply the same format, visibility, conditional request and range checks and return headers only. |
 | POST `/api/images/{id}/views` | Guest | Buffer an open of a readable item. Owner opens are ignored. Guest opens count toward total views only (204). |
 | GET `/api/images/{id}/views/daily` | Guest | Return new unique viewers per UTC date, including zero days. Defaults to 30 days or accepts an inclusive from/through range of up to 366 days. |
@@ -63,7 +63,7 @@ Lists that accept `includeVideos` default to still images. Set it on the first F
 |---|---|---|
 | GET `/api/admin/images/pending` | `images.reviewQueue` | Page items awaiting moderation. |
 | GET `/api/admin/images/hidden` | `images.reviewQueue` | Page soft-hidden items. |
-| GET `/api/admin/images/{id}/content` | `images.reviewQueue` or `images.readRestricted` | Serve review media. Queue-only access allows still previews and clip playback/posters for queue items. Restricted readers can also retrieve still originals and JPEGs. Clips use the same ETag, revalidation and range behavior as gallery content, subject to review access checks. |
+| GET `/api/admin/images/{id}/content` | `images.reviewQueue` or `images.readRestricted` | Serve review media. Queue-only access allows still previews and clip playback/posters for queue items. Restricted readers can also retrieve still originals and JPEGs. Stills and clips use the same ETag, revalidation and range behavior as gallery content, subject to review access checks. |
 | HEAD `/api/admin/images/{id}/content` | Same as review GET | Return review content headers under the same media, format, conditional request and range checks. |
 | PATCH `/api/admin/images/{id}/moderation` | `images.moderate` for status, `images.classifyAi` for AI usage | Update the authorized fields on an accessible, non-hidden item. Status writes require expectedStatus. Stale decisions return 409. Success returns a readable card or 204. |
 | GET `/api/admin/tags` | `tags.moderate` | Page global tags by moderation status, pending by default. |
