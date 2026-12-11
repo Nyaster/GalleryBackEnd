@@ -19,6 +19,7 @@ public abstract class AppImage
     public DateTimeOffset? DeletedAtUtc { get; set; }
     public required string StorageKey { get; set; }
     public required string ContentType { get; set; }
+    public string? Description { get; set; }
     public int Width { get; set; }
     public int Height { get; set; }
     public List<ImageTag> Tags { get; set; } = [];

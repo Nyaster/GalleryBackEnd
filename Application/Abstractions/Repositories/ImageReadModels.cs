@@ -34,4 +34,6 @@ public sealed record ImageCard(
     int CommentCount,
     bool IsLikedByCurrentUser,
     bool CanSeePendingTags,
-    bool IsGuestVisible = false, MediaType MediaType = MediaType.Image);
+    bool IsGuestVisible = false,
+    MediaType MediaType = MediaType.Image,
+    string? Description = null);

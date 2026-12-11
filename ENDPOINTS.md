@@ -21,6 +21,8 @@ Routes are relative to the API host. **Guest** means the caller may omit credent
 
 ## Gallery, interactions and feeds
 
+Cards return the nullable `description` field. Uploads accept up to 4096 UTF-8 bytes of description text. Surrounding whitespace is trimmed and blank descriptions become null.
+
 Cards expose approved author names in `authors`. An explicit nonblank `author` replaces author tags in the submitted set and counts toward the 20-tag limit. For example, `GET /api/images?author=Ren&tags=portrait` returns portraits credited to Ren.
 
 Lists that accept `includeVideos` default to still images. Set it on the first For Me request only. Image detail and content use the same media ID for stills and clips. For signed-in native playback, add `playback=1` to the supplied playback URL. On gallery and moderation content GET and HEAD, this requires a valid bearer or playback cookie and returns 401 when both are absent. An explicit Authorization header takes precedence. Ordinary content URLs ignore the cookie. Each range request checks current access.
@@ -28,8 +30,8 @@ Lists that accept `includeVideos` default to still images. Set it on the first F
 | Method and route | Access | Behavior |
 |---|---|---|
 | GET `/api/images` | Guest | Page discoverable cards by kind, included/excluded tags, exact approved author name (`author`, case-insensitive), AI usage and sort. Newest uses the first import time for scraped images when recorded and the upload date otherwise. Random sort returns a seed for subsequent pages. |
-| POST `/api/images` | Member with upload access | Validate a multipart image with optional `author` credit, store it and return the created card and detail URL (201). |
-| POST `/api/videos` | Member with upload access | Stream and validate a multipart clip with optional `author` credit, generate its poster and return the created gallery card (201). Disabled uploads return 404. |
+| POST `/api/images` | Member with upload access | Validate a multipart image with optional `author` credit and plain-text `description`, store it and return the created card and detail URL (201). |
+| POST `/api/videos` | Member with upload access | Stream and validate a multipart clip with optional `author` credit and plain-text `description`, generate its poster and return the created gallery card (201). Disabled uploads return 404. |
 | GET `/api/images/{id}` | Guest | Return a readable card with interaction totals and viewer-specific action flags. |
 | GET `/api/images/{id}/content` | Guest | Serve the original, JPEG or preview. Clip originals support byte ranges and `If-Range`. JPEG and preview return the same clip poster. Clip responses use `Cache-Control: private, no-cache` and a strong ETag. A matching `If-None-Match` returns 304 after the access checks. |
 | HEAD `/api/images/{id}/content` | Guest | Apply the same format, visibility, conditional request and range checks and return headers only. |

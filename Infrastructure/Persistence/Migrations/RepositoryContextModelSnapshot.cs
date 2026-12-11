@@ -177,6 +177,9 @@ namespace Repository.Migrations
                     b.Property<DateTimeOffset?>("DeletedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
                     b.Property<Vector>("Embedding")
                         .HasColumnType("vector(1024)");
 

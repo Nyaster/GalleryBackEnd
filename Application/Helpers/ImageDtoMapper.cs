@@ -31,6 +31,10 @@ internal static class ImageDtoMapper
             image.Visibility == ImageVisibility.Private &&
             (isOwner || user.HasPermission(AccessPermission.ImagesPublishAny)),
             isOwner || user.HasPermission(AccessPermission.ImageTagsEditAny),
-            isOwner || user.HasPermission(AccessPermission.ImageTagsReview)) { MediaType = image.MediaType };
+            isOwner || user.HasPermission(AccessPermission.ImageTagsReview))
+        {
+            MediaType = image.MediaType,
+            Description = image.Description
+        };
     }
 }

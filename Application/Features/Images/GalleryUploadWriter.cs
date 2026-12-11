@@ -39,8 +39,13 @@ public sealed class GalleryUploadWriter(
     }
 
     public async Task<AppImageDto> PublishAsync(IStagedImage staged, IEnumerable<string> requestedTags,
-        bool isPrivate, AiUsageClassification aiUsage, CancellationToken cancellationToken, string? author = null)
+        bool isPrivate, AiUsageClassification aiUsage, CancellationToken cancellationToken, string? author = null,
+        string? description = null)
     {
+        if (description is not null &&
+            (description.Contains('\0') || System.Text.Encoding.UTF8.GetByteCount(description) > 4096))
+            throw new ImageUploadValidationError(
+                "Description may contain up to 4096 UTF-8 bytes and cannot contain null characters.");
         UserMadeImage image;
         // Keep the tag status check and link writes atomic with global tag moderation.
         await using (var transaction = await repositories.BeginSerializableTransactionAsync(cancellationToken))
@@ -60,6 +65,7 @@ public sealed class GalleryUploadWriter(
             {
                 Source = ImageSource.UserUpload,
                 UploadedById = userId,
+                Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
                 UploadedAtUtc = now,
                 Visibility = isPrivate ? ImageVisibility.Private : ImageVisibility.Gallery,
                 ModerationStatus = access.Permissions.Contains(AccessPermission.UploadsBypassReview)

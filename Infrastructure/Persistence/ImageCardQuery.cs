@@ -19,5 +19,5 @@ internal static class ImageCardQuery
             image.Likes.Count, image.Comments.Count(comment => comment.DeletedAtUtc == null),
             viewer.UserId != null && image.Likes.Any(like => like.UserId == viewer.UserId),
             viewer.IsStaff || (viewer.UserId != null && image.UploadedById == viewer.UserId),
-            guestFiltered, image.MediaType));
+            guestFiltered, image.MediaType, image.Description));
 }

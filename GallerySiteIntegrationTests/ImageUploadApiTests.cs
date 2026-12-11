@@ -14,6 +14,7 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
     [Fact]
     public async Task Upload_WithRepeatedTagFieldsAndAuthor_PreservesUploaderAndTagModeration()
     {
+        const string description = "Blue portrait 🎨\nPainted in summer.";
         var clock = new TestClock();
         await using var context = database.CreateContext();
         var session = await database.Authentication(context, clock)
@@ -39,7 +40,8 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
             { new StringContent("HumanMade"), "aiUsage" },
             { new StringContent("portrait"), "tags" },
             { new StringContent("summer"), "tags" },
-            { new StringContent("  sample artist  "), "author" }
+            { new StringContent("  sample artist  "), "author" },
+            { new StringContent($"  {description}\t"), "description" }
         };
 
         using var response = await client.PostAsync("/api/images", form);
@@ -49,11 +51,18 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
         var saved = await context.Images.Include(row => row.Tags).SingleAsync(row => row.Id == id);
         Assert.Equal(session.Response.User.Id, saved.UploadedById);
         Assert.Equal(ModerationStatus.Pending, saved.ModerationStatus);
+        Assert.Equal(description, saved.Description);
+        Assert.Equal(description, image.GetProperty("description").GetString());
         Assert.Equal(["author:sample artist", "portrait", "summer"], saved.Tags.Select(tag => tag.Name).Order());
         Assert.Equal("portrait", image.GetProperty("tags").EnumerateArray().Single().GetString());
         Assert.Equal(["author:sample artist", "summer"],
             image.GetProperty("pendingTags").EnumerateArray().Select(tag => tag.GetString()).Order());
         Assert.Empty(image.GetProperty("authors").EnumerateArray());
+        var detail = await client.GetFromJsonAsync<JsonElement>($"/api/images/{id}");
+        Assert.Equal(description, detail.GetProperty("description").GetString());
+        var uploads = await client.GetFromJsonAsync<JsonElement>("/api/users/me/images");
+        Assert.Equal(description, Assert.Single(uploads.GetProperty("images").EnumerateArray())
+            .GetProperty("description").GetString());
 
         using var tooManyTags = new MultipartFormDataContent
         {
@@ -111,6 +120,7 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
         var image = await accepted.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Approved", image.GetProperty("moderationStatus").GetString());
         Assert.Equal("Private", image.GetProperty("visibility").GetString());
+        Assert.Equal(JsonValueKind.Null, image.GetProperty("description").ValueKind);
         Assert.Empty(image.GetProperty("authors").EnumerateArray());
         var tagsPath = $"/api/images/{image.GetProperty("id").GetInt32()}/tags";
         using var edit = await contributor.PutAsJsonAsync(tagsPath, new { tags = new[] { "trustedtag" } });
@@ -130,12 +140,14 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
         (await manager.PutAsJsonAsync(accountPath, new { roleIds = Array.Empty<int>() })).EnsureSuccessStatusCode();
         using var proposal = await contributor.PutAsJsonAsync(tagsPath, new { tags = new[] { "afterrevocation" } });
         Assert.Equal(HttpStatusCode.Accepted, proposal.StatusCode);
-        using var ordinary = await UploadPrivateImage(contributor);
+        using var ordinary = await UploadPrivateImage(contributor, " \t\r\n ");
         Assert.Equal(HttpStatusCode.Created, ordinary.StatusCode);
-        Assert.Equal("Pending", (await ordinary.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("moderationStatus").GetString());
+        var ordinaryImage = await ordinary.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Pending", ordinaryImage.GetProperty("moderationStatus").GetString());
+        Assert.Equal(JsonValueKind.Null, ordinaryImage.GetProperty("description").ValueKind);
     }
 
-    private static async Task<HttpResponseMessage> UploadPrivateImage(HttpClient client)
+    private static async Task<HttpResponseMessage> UploadPrivateImage(HttpClient client, string? description = null)
     {
         using var bitmap = new SKBitmap(1, 1);
         bitmap.Erase(SKColors.Blue);
@@ -146,6 +158,8 @@ public sealed class ImageUploadApiTests(PostgresFixture database) : IClassFixtur
             { new StringContent("HumanMade"), "aiUsage" },
             { new StringContent("true"), "isPrivate" }
         };
+        if (description is not null)
+            form.Add(new StringContent(description), "description");
         return await client.PostAsync("/api/images", form);
     }
 }

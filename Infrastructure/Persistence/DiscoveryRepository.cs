@@ -89,7 +89,11 @@ public sealed class DiscoveryRepository(RepositoryContext context) : IDiscoveryR
                     image.DeletedAtUtc,
                     image.Likes.Count,
                     image.Comments.Count(comment => comment.DeletedAtUtc == null),
-                    userId != null && image.Likes.Any(like => like.UserId == userId)) { MediaType = image.MediaType })
+                    userId != null && image.Likes.Any(like => like.UserId == userId))
+                {
+                    MediaType = image.MediaType,
+                    Description = image.Description
+                })
                 .ToDictionaryAsync(image => image.Id, cancellationToken);
             cards = rows.Select(row => new DiscoveryEntryDto(imagesById[row.ImageId],
                 row.PeriodLikeCount, row.PeriodCommentCount)).ToArray();

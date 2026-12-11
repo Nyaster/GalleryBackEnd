@@ -34,7 +34,8 @@ public sealed class VideoUploadApiTests(PostgresFixture database) : IClassFixtur
         foreach (var (name, value) in new[]
                  {
                      ("videoFile", ""), ("isPrivate", "invalid"), ("aiUsage", "HumanMade,AiAssisted"),
-                     ("tags", new string('a', ImageTag.MaximumNameLength + 1)), ("tags", "null\0character")
+                     ("tags", new string('a', ImageTag.MaximumNameLength + 1)), ("tags", "null\0character"),
+                     ("description", new string('é', 2049)), ("description", "null\0character")
                  })
         {
             using var form = new MultipartFormDataContent { { new ByteArrayContent(clip), "videoFile", "clip.mp4" } };
@@ -105,9 +106,10 @@ public sealed class VideoUploadApiTests(PostgresFixture database) : IClassFixtur
     }
 
     [Theory]
-    [InlineData("h264-aac.mp4", "video/mp4")]
-    [InlineData("vp9-silent.webm", "video/webm")]
-    public async Task PrivateClip_StreamsOriginalAndPoster_WhileReviewerIsEligible(string fixture, string mime)
+    [InlineData("h264-aac.mp4", "video/mp4", "Clip description 🎬\nSecond line.")]
+    [InlineData("vp9-silent.webm", "video/webm", null)]
+    public async Task PrivateClip_StreamsOriginalAndPoster_WhileReviewerIsEligible(string fixture, string mime,
+        string? description)
     {
         var clock = new TestClock();
         await using var db = database.CreateContext();
@@ -146,13 +148,20 @@ public sealed class VideoUploadApiTests(PostgresFixture database) : IClassFixtur
             { new ByteArrayContent(bytes), "videoFile", "clip.bin" },
             { new StringContent("HumanMade"), "aiUsage" },
             { new StringContent("true"), "isPrivate" },
-            { new StringContent("clip artist"), "author" }
+            { new StringContent("clip artist"), "author" },
+            { new StringContent($"  {description}\t"), "description" }
         };
         using var response = await uploader.PostAsync("/api/videos", form);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var card = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Video", card.GetProperty("mediaType").GetString());
+        Assert.Equal(description, card.GetProperty("description").GetString());
         var id = card.GetProperty("id").GetInt32();
+        var detail = await uploader.GetFromJsonAsync<JsonElement>($"/api/images/{id}");
+        Assert.Equal(description, detail.GetProperty("description").GetString());
+        var uploads = await uploader.GetFromJsonAsync<JsonElement>("/api/users/me/images?includeVideos=true");
+        Assert.Equal(description, Assert.Single(uploads.GetProperty("images").EnumerateArray())
+            .GetProperty("description").GetString());
         Assert.Equal("author:clip artist", card.GetProperty("pendingTags").EnumerateArray().Single().GetString());
         Assert.Equal(owner.Response.User.Id, await db.Images.Where(row => row.Id == id)
             .Select(row => row.UploadedById).SingleAsync());

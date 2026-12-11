@@ -9,4 +9,5 @@ public sealed record Command(
     IReadOnlyList<string> Tags,
     bool IsPrivate,
     AiUsageClassification AiUsage,
-    string? Author = null) : IRequest<AppImageDto>;
+    string? Author = null,
+    string? Description = null) : IRequest<AppImageDto>;

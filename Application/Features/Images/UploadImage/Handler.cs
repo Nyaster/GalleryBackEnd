@@ -20,10 +20,11 @@ public sealed class Handler(
         if (file.Length <= 0)
             throw new ImageUploadValidationError("The uploaded file is empty.");
         if (file.Length > storageOptions.Value.MaximumUploadMegabytes * 1024L * 1024L)
-            throw new ImageUploadValidationError($"Image size may not exceed {storageOptions.Value.MaximumUploadMegabytes} MB.");
+            throw new ImageUploadValidationError(
+                $"Image size may not exceed {storageOptions.Value.MaximumUploadMegabytes} MB.");
         await using var source = file.OpenReadStream();
         await using var staged = await stager.StageAsync(source, "uploads/", cancellationToken);
         return await writer.PublishAsync(staged, request.Request.Tags, request.Request.IsPrivate,
-            request.Request.AiUsage, cancellationToken, request.Request.Author);
+            request.Request.AiUsage, cancellationToken, request.Request.Author, request.Request.Description);
     }
 }
